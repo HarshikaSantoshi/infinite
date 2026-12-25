@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { BaseWorld } from '../src/engine/BaseWorld'
 import { ABYSS_REGIONS } from '../src/worlds/Abyss'
-import { COSMOS_POIS } from '../src/worlds/Cosmos'
+import { COSMOS_POIS, Cosmos } from '../src/worlds/Cosmos'
 import { BOTOPIA_FOCUS_ITEMS, Botopia } from '../src/worlds/Botopia'
 import { Morph, MORPH_SCULPTURES } from '../src/worlds/Morph'
 import { BotopiaSimulation } from '../src/simulation/BotopiaSimulation'
@@ -104,6 +104,26 @@ describe('world enrichment state', () => {
     expect(morph.getPose().target[1]).toBeCloseTo(focus[1], 1)
     expect(morph.getPose().target[2]).toBeCloseTo(focus[2], 1)
     morph.dispose()
+  })
+
+  it('provides an Aurora Veil focus point with a dedicated viewing pose', () => {
+    const index = COSMOS_POIS.findIndex((poi) => poi.id === 'aurora')
+    const aurora = COSMOS_POIS[index]
+    expect(index).toBeGreaterThanOrEqual(0)
+    expect(aurora.focus).toBeDefined()
+    expect(aurora.title).toBe('The Aurora Veil')
+    expect([...aurora.focus!.position, ...aurora.focus!.target].every(Number.isFinite)).toBe(true)
+    const cosmos = new Cosmos()
+    const camera = new THREE.PerspectiveCamera(45, 1.6, 0.1, 120)
+    cosmos.enter(camera)
+    cosmos.lookTowardPoi(index)
+    cosmos.updateWhilePaused(2, camera)
+    const pose = cosmos.getPose()
+    for (let axis = 0; axis < 3; axis += 1) {
+      expect(pose.position[axis]).toBeCloseTo(aurora.focus!.position[axis], 1)
+      expect(pose.target[axis]).toBeCloseTo(aurora.focus!.target[axis], 1)
+    }
+    cosmos.dispose()
   })
 
   it('cycles Botopia daylight, respects reduced motion and keeps tasks intact on greeting', () => {

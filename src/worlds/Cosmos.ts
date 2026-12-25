@@ -186,6 +186,7 @@ export interface CosmosPointOfInterest {
   prompt: string
   position: [number, number, number]
   hintRadius: number
+  focus?: { position: [number, number, number]; target: [number, number, number] }
 }
 
 export const COSMOS_POIS: CosmosPointOfInterest[] = [
@@ -193,7 +194,95 @@ export const COSMOS_POIS: CosmosPointOfInterest[] = [
   { id: 'nursery', title: 'The Quiet Nursery', body: 'A loose cluster of young stars drifting together through the blue dust.', prompt: 'Observe the quiet star nursery', position: [-8.6, 0.8, -22], hintRadius: 5 },
   { id: 'shards', title: 'The Drifting Shards', body: 'Broken facets of the same crystal, still singing with a faint amber pulse.', prompt: 'Observe the drifting crystal shards', position: [5.2, -2.6, -5.2], hintRadius: 4 },
   { id: 'ring', title: 'The Listening Ring', body: 'A thin luminous anomaly circling a point where the nebula grows unusually still.', prompt: 'Observe the luminous anomaly', position: [-4.4, -2.4, -11.2], hintRadius: 4.5 },
+  { id: 'aurora', title: 'The Aurora Veil', body: 'A slow storm of emerald, turquoise, lavender and violet light folds across the upper sky. The stars remain visible through its translucent curtains.', prompt: 'Watch the aurora veil', position: [-2.6, 5.4, -20.5], hintRadius: 6.5, focus: { position: [-1.2, 2.3, 9.2], target: [-1.6, 3.9, -2.0] } },
 ]
+
+const auroraVertex = `
+uniform float uTime;
+uniform float uLayer;
+varying vec2 vUv;
+void main(){
+  vUv=uv;
+  vec3 p=position;
+  p.z+=sin(p.x*.18+uTime*.045+uLayer*1.7)*.7+cos(p.y*.22-uTime*.035+uLayer)*.45;
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+}
+`
+const auroraFragment = `
+uniform float uTime;
+uniform float uLayer;
+uniform float uOpacity;
+uniform float uSeed;
+uniform float uHeightScale;
+uniform float uCurve;
+uniform float uColorShift;
+uniform float uPink;
+varying vec2 vUv;
+float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float noise(vec2 p){vec2 i=floor(p);vec2 f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
+float fbm(vec2 p){float v=0.;float a=.5;for(int i=0;i<3;i++){v+=a*noise(p);p=p*2.03+vec2(3.1,1.7);a*=.5;}return v;}
+void main(){
+  vec2 uv=vUv;
+  float edge=smoothstep(0.,.06,uv.x)*smoothstep(1.,.94,uv.x)*smoothstep(0.,.1,uv.y)*smoothstep(1.,.78,uv.y);
+  vec3 accum=vec3(0.);
+  float alphaAccum=0.;
+  for(int i=0;i<3;i++){
+    float fi=float(i);
+    float seed=uSeed*17.3+uLayer*23.7+fi*8.13;
+    float flow=uTime*(.016+fi*.004);
+    float start=uLayer<.5?fi*.27:.06+fi*.28;
+    float end=uLayer<.5?.46+fi*.27:.42+fi*.28;
+    float window=smoothstep(start,start+.12,uv.x)*smoothstep(end,end-.14,uv.x);
+    float gapNoise=smoothstep(.2,.56,fbm(vec2(uv.x*5.2+seed*.4+flow*.4,seed*.2+flow*.25)));
+    window*=.22+.78*gapNoise;
+    if(uLayer>.5&&i==2)window*=.4;
+    float big=fbm(vec2(uv.x*2.1+seed+flow*.9,seed*.5+flow*.4));
+    float med=fbm(vec2(uv.x*5.2-flow*.5+seed*1.7,seed*.3+flow*.7));
+    float base=(uLayer<.5?.27+fi*.07:.23+fi*.08)+uCurve*(.34*(big-.5)+.12*(med-.5)+.075*sin(uv.x*3.8+flow*1.8+seed)+.03*sin(uv.x*8.2-flow*2.6+seed*2.));
+    float height=(.33+.2*smoothstep(.25,.8,fbm(vec2(uv.x*3.+seed*1.3,flow*.6+seed)))+fi*.025)*uHeightScale;
+    float d=uv.y-base;
+    float below=smoothstep(-.036,.01,d);
+    float rise=exp(-max(d,0.)/max(height,.06));
+    float rayRise=exp(-max(d,0.)/(max(height,.06)*.86));
+    float baseGlow=exp(-max(d,0.)*10.);
+    float hem=exp(-pow((d-.007)*40.,2.))*(.42+.58*noise(vec2(uv.x*13.+seed,flow*2.1)));
+    float drape=.05*sin(uv.y*5.+flow*2.2+seed)+.026*sin(uv.y*11.-flow*3.1+seed*1.4);
+    float cx=uv.x+drape+.05*(fbm(vec2(uv.x*3.4+seed,uv.y*2.2-flow*1.2))-.5);
+    float rc=cx*132.+fi*31.+seed*5.+8.*noise(vec2(cx*9.+seed,uv.y*1.6-flow*2.))+2.5*sin(cx*5.+flow*1.6+seed)+d*6.*sin(cx*8.+flow*2.);
+    float r1=pow(max(0.,sin(rc)),3.5);
+    float r2=pow(max(0.,sin(rc*2.17+1.2+2.*noise(vec2(cx*12.,uv.y*2.4-flow*3.)))),6.);
+    float r3=pow(max(0.,sin(rc*.53+2.1+3.*noise(vec2(cx*4.,flow)))),3.);
+    float rFine=pow(max(0.,sin(rc*3.7+.7+2.5*noise(vec2(cx*18.,uv.y*2.-flow*2.)))),8.);
+    float rayMask=.34+.66*smoothstep(.2,.8,fbm(vec2(cx*5.5+seed*.7,flow*1.2+uv.y*.4)));
+    float rays=(r1*.5+r2*.32+r3*.3+rFine*.18)*rayMask;
+    float fold=fbm(vec2(cx*4.8+seed+flow*.6,uv.y*1.4-flow*.7+seed*.4));
+    float foldContrast=.38+.9*fold;
+    float density=below*(hem*.4+baseGlow*.26+rays*rayRise*.96+rise*.05)*foldContrast*window;
+    density*=1.-smoothstep(.86,1.,uv.y)*.85;
+    float hn=clamp(d/max(height,.05)+uColorShift,0.,1.);
+    vec3 emerald=vec3(.08,1.,.5);
+    vec3 mint=vec3(.72,1.,.84);
+    vec3 turquoise=vec3(.06,.74,.84);
+    vec3 lavender=vec3(.62,.52,.98);
+    vec3 pink=vec3(1.,.46,.8);
+    vec3 violet=vec3(.4,.24,.9);
+    vec3 c=mix(emerald,turquoise,smoothstep(.1,.42,hn));
+    c=mix(c,lavender,smoothstep(.44,.8,hn));
+    float pinkMask=smoothstep(.52,.9,hn)*smoothstep(.35,.75,noise(vec2(cx*4.+seed*2.,flow*1.1+seed)));
+    c=mix(c,pink,pinkMask*uPink);
+    c=mix(c,violet,smoothstep(.8,1.,hn)*.32);
+    float brightFold=smoothstep(.55,.9,fold)*(1.-hn*.55);
+    c=mix(c,mint,brightFold*.4+hem*.2);
+    c*=.86+.3*r1;
+    float w=uLayer<.5?.56-fi*.045:.4-fi*.09;
+    alphaAccum+=density*w;
+    accum+=c*density*w;
+  }
+  float alpha=clamp(alphaAccum,0.,.58)*edge*uOpacity;
+  if(alpha<.003) discard;
+  gl_FragColor=vec4(accum/max(alphaAccum,1e-4),alpha);
+}
+`
 
 const cometTailFragment = `
 uniform float uTime;
@@ -235,7 +324,9 @@ export class Cosmos extends BaseWorld {
   private nurseryGroup?: THREE.Group
   private ringGroup?: THREE.Group
   private shards: { group: THREE.Group; base: THREE.Vector3; phase: number; speed: number }[] = []
-  private poiTween: { fromTarget: THREE.Vector3; toTarget: THREE.Vector3; elapsed: number; duration: number } | null = null
+  private poiTween: { fromTarget: THREE.Vector3; toTarget: THREE.Vector3; fromYaw?: number; toYaw?: number; fromPitch?: number; toPitch?: number; fromDistance?: number; toDistance?: number; elapsed: number; duration: number } | null = null
+  private auroraGroup = new THREE.Group()
+  private auroraMaterials: THREE.ShaderMaterial[] = []
   private comet?: THREE.Group
   private cometDust?: THREE.Points
   private cometMaterial?: THREE.ShaderMaterial
@@ -260,6 +351,7 @@ export class Cosmos extends BaseWorld {
     this.buildPointsOfInterest()
     this.buildCrystalClusters()
     this.buildComet()
+    this.buildAurora()
     const ambient = new THREE.HemisphereLight('#566bb0', '#070817', 0.9)
     this.root.add(ambient)
     const key = new THREE.DirectionalLight('#f3cf91', 2.6)
@@ -614,6 +706,35 @@ export class Cosmos extends BaseWorld {
     this.root.add(comet)
   }
 
+  private buildAurora(): void {
+    const layers: { size: [number, number]; position: [number, number, number]; rotation: [number, number, number]; layer: number; opacity: number; order: number; seed: number; heightScale: number; curve: number; colorShift: number; pink: number }[] = [
+      { size: [42, 17], position: [-2.5, 5.4, -24.5], rotation: [0.02, 0.03, 0.035], layer: 0, opacity: 0.9, order: -6, seed: 0, heightScale: 1, curve: 1, colorShift: 0, pink: 0.52 },
+      { size: [36, 14.5], position: [-3.2, 4.5, -17.5], rotation: [-0.015, -0.04, -0.055], layer: 1, opacity: 0.64, order: -5, seed: 0, heightScale: 1, curve: 1, colorShift: 0, pink: 0.52 },
+      { size: [32, 14.8], position: [-22.5, 5.0, 2.0], rotation: [0.015, 1.659, -0.045], layer: 0, opacity: 0.8, order: -6, seed: 1.7, heightScale: 0.88, curve: 0.8, colorShift: -0.02, pink: 0.2 },
+      { size: [36, 16.2], position: [2.0, 5.6, 22.5], rotation: [-0.02, -3.053, 0.04], layer: 0, opacity: 0.84, order: -6, seed: 3.9, heightScale: 1.12, curve: 1.15, colorShift: 0.09, pink: 0.65 },
+      { size: [30, 13.8], position: [22.5, 4.8, 2.0], rotation: [0.018, -1.659, 0.055], layer: 0, opacity: 0.78, order: -6, seed: 5.6, heightScale: 0.95, curve: 0.9, colorShift: 0.03, pink: 0.32 },
+    ]
+    for (const config of layers) {
+      const material = new THREE.ShaderMaterial({ uniforms: { uTime: { value: 0 }, uLayer: { value: config.layer }, uOpacity: { value: config.opacity }, uSeed: { value: config.seed }, uHeightScale: { value: config.heightScale }, uCurve: { value: config.curve }, uColorShift: { value: config.colorShift }, uPink: { value: config.pink } }, vertexShader: auroraVertex, fragmentShader: auroraFragment, transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide, blending: THREE.NormalBlending })
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(config.size[0], config.size[1], 28, 12), material)
+      mesh.position.set(...config.position)
+      mesh.rotation.set(...config.rotation)
+      mesh.renderOrder = config.order
+      mesh.frustumCulled = true
+      this.auroraMaterials.push(material)
+      this.auroraGroup.add(mesh)
+    }
+    const auroraPoi = COSMOS_POIS.find((poi) => poi.id === 'aurora')
+    const hitPositions: [number, number, number, number][] = [[-2.6, 5.4, -20.5, 5.2], [-22.5, 5.0, 2.0, 4.4], [2.0, 5.6, 22.5, 4.6], [22.5, 4.8, 2.0, 4.2]]
+    for (const [x, y, z, radius] of hitPositions) {
+      const auroraHit = new THREE.Mesh(new THREE.SphereGeometry(radius, 16, 10), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }))
+      auroraHit.position.set(x, y, z)
+      if (auroraPoi) auroraHit.userData.interaction = { kind: 'inspect', id: auroraPoi.id, title: auroraPoi.title, body: auroraPoi.body }
+      this.auroraGroup.add(auroraHit)
+    }
+    this.root.add(this.auroraGroup)
+  }
+
   drag(dx: number, dy: number, camera: THREE.PerspectiveCamera): void {
     this.poiTween = null
     super.drag(dx, dy, camera)
@@ -637,6 +758,24 @@ export class Cosmos extends BaseWorld {
   lookTowardPoi(index: number): void {
     const poi = COSMOS_POIS[index]
     if (!poi || !this.camera) return
+    if (poi.focus) {
+      const target = new THREE.Vector3(...poi.focus.target)
+      const offset = new THREE.Vector3(...poi.focus.position).sub(target)
+      const length = Math.max(0.001, offset.length())
+      this.poiTween = {
+        fromTarget: this.target.clone(),
+        toTarget: target,
+        fromYaw: this.yaw,
+        toYaw: Math.atan2(offset.x, offset.z),
+        fromPitch: this.pitch,
+        toPitch: clamp(Math.asin(clamp(offset.y / length, -1, 1)), this.minPitch, this.maxPitch),
+        fromDistance: this.distance,
+        toDistance: clamp(length, this.minDistance, this.maxDistance),
+        elapsed: 0,
+        duration: 1.35,
+      }
+      return
+    }
     const point = new THREE.Vector3(...poi.position)
     const direction = point.clone().sub(this.camera.position).normalize()
     const desired = this.camera.position.clone().addScaledVector(direction, Math.min(8, this.camera.position.distanceTo(point)))
@@ -660,6 +799,9 @@ export class Cosmos extends BaseWorld {
     this.poiTween.elapsed += dt
     const t = easeInOut(clamp(this.poiTween.elapsed / this.poiTween.duration, 0, 1))
     this.target.lerpVectors(this.poiTween.fromTarget, this.poiTween.toTarget, t)
+    if (this.poiTween.fromYaw !== undefined && this.poiTween.toYaw !== undefined) this.yaw = this.poiTween.fromYaw + (this.poiTween.toYaw - this.poiTween.fromYaw) * t
+    if (this.poiTween.fromPitch !== undefined && this.poiTween.toPitch !== undefined) this.pitch = clamp(this.poiTween.fromPitch + (this.poiTween.toPitch - this.poiTween.fromPitch) * t, this.minPitch, this.maxPitch)
+    if (this.poiTween.fromDistance !== undefined && this.poiTween.toDistance !== undefined) this.distance = clamp(this.poiTween.fromDistance + (this.poiTween.toDistance - this.poiTween.fromDistance) * t, this.minDistance, this.maxDistance)
     this.applyCamera()
     if (t >= 1) this.poiTween = null
   }
@@ -719,6 +861,8 @@ export class Cosmos extends BaseWorld {
       }
     }
     if (this.cometMaterial) this.cometMaterial.uniforms.uTime.value = this.reducedMotion ? 0 : elapsed
+    for (const material of this.auroraMaterials) material.uniforms.uTime.value = this.reducedMotion ? 0 : elapsed
+    this.auroraGroup.position.x = this.reducedMotion ? 0 : Math.sin(elapsed * 0.012) * 0.4
     this.advancePoiTween(dt)
     if (this.sky) this.sky.position.copy(camera.position)
     if (this.starMaterial) this.starMaterial.uniforms.uTime.value = this.reducedMotion ? 0 : elapsed
