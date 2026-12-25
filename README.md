@@ -4,6 +4,8 @@
 
 **Created by Harshika Santoshi** — **Day 25** of the December daily build series.
 
+**Live demo:** [https://infinite-universes.vercel.app/](https://infinite-universes.vercel.app/)
+
 Infinite is an immersive, client-only interactive art installation. A world exists inside an object in another world. Look, move, click or tap to follow the thread through four authored environments and back into the cosmos.
 
 No scores, quests, inventories, sign-in, tutorial walls, external assets, backend, or paid services. The whole viewport is the artwork.
@@ -144,7 +146,7 @@ npm run preview
 
 ## Deployment
 
-Static Vercel deployment, client-only. The checked-in `vercel.json` declares:
+Live deployment: [https://infinite-universes.vercel.app/](https://infinite-universes.vercel.app/). Static Vercel deployment, client-only. The checked-in `vercel.json` declares:
 
 - framework: `vite`
 - build command: `npm run build`
@@ -158,7 +160,8 @@ Import the repository into Vercel and deploy; no environment variables, serverle
 - `index.html` contains the page title, description, author, robots directive, SVG/ICO favicons, Open Graph metadata and Twitter `summary_large_image` metadata.
 - `public/favicon.svg` and `public/favicon.ico` are the site icons.
 - `public/og-image.jpg` is a 1200 × 630 social card rendered from the project's own Cosmos scene.
-- `og:image` and `twitter:image` use root-relative `/og-image.jpg`; if a deployment platform or custom domain requires absolute social URLs, prepend the production origin to those two tags after the domain is assigned. No `og:url` or canonical URL is set because no production domain was provided.
+- `og:image`, `og:image:secure_url`, and `twitter:image` use the absolute production URL `https://infinite-universes.vercel.app/og-image.jpg`.
+- `og:url` and `<link rel="canonical">` point to `https://infinite-universes.vercel.app/`.
 - No external fonts, images, analytics, cookies, secrets or runtime network requests are used.
 
 ## Verification
