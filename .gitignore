@@ -1,0 +1,21 @@
+# Dependencies and build output
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+
+# Internal handoff, specifications and review artifacts
+HANDOFF.md
+INFINITE_*.md
+review/
+playwright-report/
+test-results/
+coverage/
+
+# Logs and local environment
+*.log
+.env
+.env.*
+!.env.example
+.vercel/
+.DS_Store
