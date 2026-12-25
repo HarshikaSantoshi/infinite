@@ -129,6 +129,7 @@ export class Experience {
     document.addEventListener('visibilitychange', this.visibility)
     canvas.addEventListener('webglcontextlost', this.contextLost)
     this.resize()
+    this.audio.setWorld('cosmos')
     this.emit()
     this.callbacks.onAnnouncement('Cosmos. There is always more within.')
     this.frameId = requestAnimationFrame(this.frame)
@@ -328,6 +329,7 @@ export class Experience {
         const destination = this.ensureWorld(transition.to)
         this.enterWorld(destination, this.reducedMotion ? transition.finalPose : transition.entryPose)
         this.setBackground(this.current)
+        this.audio.setWorld(this.current)
         this.overlayMaterial.uniforms.uOrigin.value.set(0.5, 0.5)
         this.callbacks.onAnnouncement(`${this.worldName(this.current)}. ${HINTS[this.current]}`)
         this.emit()
@@ -542,6 +544,7 @@ export class Experience {
     this.enterWorld(this.ensureWorld('cosmos'))
     this.warmed.add('cosmos')
     this.setBackground('cosmos')
+    this.audio.setWorld('cosmos')
     this.followingBot = null
     this.discovery = null
     this.lastProximityHint = ''
