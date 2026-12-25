@@ -5,7 +5,7 @@ import { Morph, MORPH_SCULPTURES } from '../worlds/Morph'
 import { Abyss, ABYSS_REGIONS } from '../worlds/Abyss'
 import { BotopiaSimulation } from '../simulation/BotopiaSimulation'
 import { InputManager } from './InputManager'
-import { PORTAL_GRAPH } from './graph'
+import { PORTAL_GRAPH, portalsFor } from './graph'
 import { clamp, easeInOut, lerp } from './random'
 import { screenRay } from './math'
 import { AmbientAudio } from './audio'
@@ -28,8 +28,8 @@ interface Transition {
   finalPose: WorldPose
 }
 
-const BACKGROUNDS: Record<WorldId, string> = { cosmos: '#050817', botopia: '#263b3b', morph: '#0d1020', abyss: '#060a1c' }
-const HINTS: Record<WorldId, string> = { cosmos: 'Drag to look · Shift-drag to pan · Q/E to drift · seek the amber relic', botopia: 'Drag to look · scroll to approach · click a bot or place to explore', morph: 'Drag to orbit · Shift-drag to pan · Q/E to move · click a sculpture or aperture', abyss: 'Scroll or pinch to zoom · drag to wander · find the luminous core' }
+const BACKGROUNDS: Record<WorldId, string> = { cosmos: '#050817', botopia: '#263b3b', morph: '#1b1510', abyss: '#060a1c' }
+const HINTS: Record<WorldId, string> = { cosmos: 'Drag to look · Shift-drag to pan · Q/E to drift · seek the amber relic', botopia: 'Drag to look · scroll to approach · click a bot or place to explore', morph: 'Drag to orbit · Shift-drag to pan · Q/E to walk the galleries · click a sculpture or aperture', abyss: 'Scroll or pinch to zoom · drag to wander · find the luminous core' }
 const FOCUS_INFO: Record<string, { title: string; body: string }> = {
   depot: { title: 'The Depot', body: 'Crates of gathered moss, amber and violet wait beneath the warm windows.' },
   gardens: { title: 'The Garden Beds', body: 'Three raised beds of dwarf crops sit fenced away from the working paths.' },
@@ -41,7 +41,7 @@ const APPROACH_DISTANCE: Record<PortalId, number> = { crystal: 2.8, workshop: 1.
 const ENTRY_POSES: Record<WorldId, WorldPose> = {
   cosmos: { position: [2.15, 0.17, 3.15], target: [2.15, 0.14, 0.1] },
   botopia: { position: [3.2, 2.9, 5.2], target: [0.1, 0.7, 0] },
-  morph: { position: [1.15, 0.82, -1.75], target: [1.15, 0.773, -4.186] },
+  morph: { position: [1.25, 3.62, -10.35], target: [1.25, 3.62, -12.69] },
   abyss: { position: [0, 0, 5], target: [0, 0, 0], zoom: 88, center: [-0.8115, 0.1732] },
 }
 
@@ -79,6 +79,9 @@ export class Experience {
   private frameAverage = 16
   private qualityReduced = false
   private disposed = false
+  private warmed = new Set<WorldId>(['cosmos'])
+  private prewarmQueue: WorldId[] = []
+  private prewarmHandle: number | null = null
 
   constructor(canvas: HTMLCanvasElement, callbacks: ExperienceCallbacks) {
     this.canvas = canvas
@@ -93,6 +96,7 @@ export class Experience {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 120)
     this.enterWorld(this.ensureWorld('cosmos'))
+    this.warmed.add('cosmos')
     this.setBackground('cosmos')
     this.overlayMaterial = new THREE.ShaderMaterial({
       uniforms: { uProgress: { value: 0 }, uColor: { value: new THREE.Color('#e7ad62') }, uColor2: { value: new THREE.Color('#ffe9ba') }, uOrigin: { value: new THREE.Vector2(0.5, 0.5) }, uAspect: { value: 1 }, uReduced: { value: 0 } },
@@ -127,6 +131,7 @@ export class Experience {
     this.emit()
     this.callbacks.onAnnouncement('Cosmos. There is always more within.')
     this.frameId = requestAnimationFrame(this.frame)
+    this.schedulePrewarm()
   }
 
   private ensureWorld(id: WorldId): World {
@@ -151,6 +156,78 @@ export class Experience {
     return this.worlds[this.current] ?? this.ensureWorld(this.current)
   }
 
+  private prewarmWorld(id: WorldId): void {
+    if (this.warmed.has(id) || id === this.current) return
+    const world = this.ensureWorld(id)
+    const currentWorld = this.worlds[this.current]
+    const currentVisible = currentWorld?.root.visible ?? false
+    for (const [worldId, other] of Object.entries(this.worlds)) {
+      if (worldId !== id && other) other.root.visible = false
+    }
+    world.root.visible = true
+    this.setBackground(id)
+    const viewport = new THREE.Vector4()
+    const scissor = new THREE.Vector4()
+    this.renderer.getViewport(viewport)
+    this.renderer.getScissor(scissor)
+    const scissorTest = this.renderer.getScissorTest()
+    const cullFlags: { object: THREE.Object3D; culled: boolean }[] = []
+    try {
+      world.root.traverse((object) => {
+        const renderable = object as THREE.Mesh
+        if (renderable.isMesh || (object as THREE.Points).isPoints) {
+          cullFlags.push({ object, culled: object.frustumCulled })
+          object.frustumCulled = false
+        }
+      })
+      this.renderer.setScissorTest(true)
+      this.renderer.setScissor(0, 0, 1, 1)
+      this.renderer.setViewport(0, 0, 1, 1)
+      this.renderer.render(this.scene, this.camera)
+    } catch {
+      /* prewarm is best-effort; the transition path still works */
+    }
+    cullFlags.forEach(({ object, culled }) => { object.frustumCulled = culled })
+    this.renderer.setScissorTest(scissorTest)
+    this.renderer.setScissor(scissor.x, scissor.y, scissor.z, scissor.w)
+    this.renderer.setViewport(viewport.x, viewport.y, viewport.z, viewport.w)
+    world.root.visible = false
+    if (currentWorld) currentWorld.root.visible = currentVisible
+    this.setBackground(this.current)
+    try {
+      this.renderer.render(this.scene, this.camera)
+    } catch {
+      /* ignore restore render failure */
+    }
+    this.warmed.add(id)
+  }
+
+  private schedulePrewarm(): void {
+    if (this.disposed || this.transition) return
+    const targets: WorldId[] = []
+    for (const portalId of portalsFor(this.current)) {
+      const target = PORTAL_GRAPH[portalId].to
+      if (target !== this.current && !this.warmed.has(target) && !targets.includes(target)) targets.push(target)
+    }
+    if (targets.length === 0) return
+    this.prewarmQueue = targets
+    this.pumpPrewarm()
+  }
+
+  private pumpPrewarm(): void {
+    if (this.prewarmHandle !== null || this.disposed) return
+    const run = (): void => {
+      this.prewarmHandle = null
+      if (this.disposed || this.transition || this.prewarmQueue.length === 0) return
+      const id = this.prewarmQueue.shift()
+      if (id && !this.warmed.has(id) && id !== this.current) this.prewarmWorld(id)
+      if (this.prewarmQueue.length > 0) this.pumpPrewarm()
+    }
+    const idle = (window as typeof window & { requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number }).requestIdleCallback
+    if (idle) this.prewarmHandle = idle(run, { timeout: 1200 })
+    else this.prewarmHandle = window.setTimeout(run, 120)
+  }
+
   private disposeWorld(id: WorldId): void {
     const world = this.worlds[id]
     if (!world) return
@@ -158,6 +235,7 @@ export class Experience {
     this.scene.remove(world.root)
     world.dispose()
     delete this.worlds[id]
+    this.warmed.delete(id)
   }
 
   private frame = (now: number): void => {
@@ -203,6 +281,7 @@ export class Experience {
       }
     }
     this.frameId = requestAnimationFrame(this.frame)
+    this.schedulePrewarm()
   }
 
   private updateTransition(dt: number): void {
@@ -220,7 +299,7 @@ export class Experience {
     } else {
       if (step.switchedNow) {
         transition.switched = true
-        this.disposeWorld(transition.from)
+        this.worlds[transition.from]?.exit()
         this.current = transition.to
         const destination = this.ensureWorld(transition.to)
         this.enterWorld(destination, this.reducedMotion ? transition.finalPose : transition.entryPose)
@@ -248,6 +327,7 @@ export class Experience {
       this.arrivalId += 1
       this.lastProximityHint = ''
       this.emit()
+      this.schedulePrewarm()
     }
   }
 
@@ -386,7 +466,7 @@ export class Experience {
     const direction = startPosition.clone().sub(portal.anchor).normalize()
     const approachPosition = portal.anchor.clone().add(direction.multiplyScalar(APPROACH_DISTANCE[portal.id]))
     const destination = this.ensureWorld(to)
-    destination.root.visible = true
+    if (!this.warmed.has(to)) this.prewarmWorld(to)
     this.enterWorld(destination, restorePose)
     const finalPose = destination.getPose()
     destination.root.visible = false
@@ -412,8 +492,6 @@ export class Experience {
     this.lastProximityHint = ''
     this.selectedBot = null
     this.callbacks.onBot(null)
-    destination.root.visible = true
-    this.renderer.compile(this.scene, this.camera)
     destination.root.visible = false
     this.emit()
   }
@@ -438,6 +516,7 @@ export class Experience {
     this.history = []
     this.current = 'cosmos'
     this.enterWorld(this.ensureWorld('cosmos'))
+    this.warmed.add('cosmos')
     this.setBackground('cosmos')
     this.followingBot = null
     this.discovery = null
@@ -447,6 +526,7 @@ export class Experience {
     this.callbacks.onBot(null)
     this.callbacks.onAnnouncement('Cosmos. A new beginning within the same infinite loop.')
     this.emit()
+    this.schedulePrewarm()
   }
 
   togglePause(): void {
@@ -588,7 +668,7 @@ export class Experience {
 
   private setBackground(world: WorldId): void {
     this.scene.background = new THREE.Color(BACKGROUNDS[world])
-    this.scene.fog = world === 'botopia' ? new THREE.Fog(BACKGROUNDS[world], 18, 42) : world === 'morph' ? new THREE.Fog('#070a14', 10, 28) : null
+    this.scene.fog = world === 'botopia' ? new THREE.Fog(BACKGROUNDS[world], 18, 42) : world === 'morph' ? new THREE.Fog('#cdbb9e', 26, 55) : null
   }
 
   private worldName(world: WorldId): string {
@@ -652,6 +732,13 @@ export class Experience {
   dispose(): void {
     this.disposed = true
     cancelAnimationFrame(this.frameId)
+    if (this.prewarmHandle !== null) {
+      const cancelIdle = (window as typeof window & { cancelIdleCallback?: (handle: number) => void }).cancelIdleCallback
+      if (cancelIdle) cancelIdle(this.prewarmHandle)
+      else window.clearTimeout(this.prewarmHandle)
+      this.prewarmHandle = null
+    }
+    this.prewarmQueue = []
     this.input.dispose()
     window.removeEventListener('resize', this.resize)
     window.removeEventListener('keydown', this.keydown)

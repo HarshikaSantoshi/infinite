@@ -3,6 +3,9 @@ import { BaseWorld } from '../engine/BaseWorld'
 import { clamp, easeInOut } from '../engine/random'
 import { isOnScreen } from '../engine/math'
 import { makeGlow } from '../engine/visuals'
+import type { Interaction } from '../engine/types'
+import { buildMorphArchitecture } from './morph/architecture'
+import { buildMorphDecor } from './morph/decor'
 
 export interface MorphSculpture {
   id: string
@@ -13,10 +16,10 @@ export interface MorphSculpture {
 }
 
 export const MORPH_SCULPTURES: MorphSculpture[] = [
-  { id: 'sculpture-gyroid', name: 'The Gyroid', description: 'A triply periodic minimal surface: one continuous labyrinth folding through a compact volume without ever crossing itself.', prompt: 'Focus The Gyroid', focus: { position: [-2.15, 1.45, 4.9], target: [-3.65, 0.64, 0.3] } },
-  { id: 'sculpture-knot', name: 'The Knot', description: 'A closed trefoil swept from a parametric curve, wrapped in two slender companion strands that turn with the pearl and copper body.', prompt: 'Focus The Knot', focus: { position: [1.9, 1.55, 4.7], target: [3.3, 0.72, -0.2] } },
-  { id: 'sculpture-bloom', name: 'The Bloom', description: 'Three rings of curved porcelain and teal petals breathe open and closed around a warm core, answering the pointer when it draws near.', prompt: 'Focus The Bloom', focus: { position: [-0.75, 1.85, 0.95], target: [-2.2, 0.78, -3.4] } },
-  { id: 'sculpture-seed', name: 'The Seed', description: 'A recursive seed-pod lantern of copper, pearl and teal ribs. Its nested chambers cradle the patterned aperture at the heart.', prompt: 'Focus The Seed', focus: { position: [2.35, 1.55, -0.6], target: [1.15, 0.76, -4.55] } },
+  { id: 'sculpture-gyroid', name: 'The Gyroid', description: 'In the west chapel, a triply periodic minimal surface folds through a compact volume without ever crossing itself.', prompt: 'Focus The Gyroid', focus: { position: [-3.2, 2.35, -4.4], target: [-7.9, 1.5, -4.4] } },
+  { id: 'sculpture-knot', name: 'The Knot', description: 'Beneath the eastern mirrors, a closed trefoil is wrapped in two slender companion strands that turn with its pearl and copper body.', prompt: 'Focus The Knot', focus: { position: [3.2, 2.35, -4.4], target: [7.9, 1.55, -4.4] } },
+  { id: 'sculpture-bloom', name: 'The Bloom', description: 'At the crossing beneath the dome, rings of curved porcelain and teal petals breathe open and closed around a warm core.', prompt: 'Focus The Bloom', focus: { position: [0, 2.55, -0.8], target: [0, 2.0, -4.4] } },
+  { id: 'sculpture-seed', name: 'The Seed', description: 'At the summit of the apse stair, a recursive seed-pod lantern of copper, pearl and teal ribs cradles the patterned aperture at its heart.', prompt: 'Focus The Seed', focus: { position: [1.25, 3.9, -10.0], target: [1.25, 3.62, -12.9] } },
 ]
 
 const gyroidVertex = `
@@ -119,52 +122,6 @@ void main(){
   gl_FragColor=vec4(col,smoothstep(1.,.93,r));
 }
 `
-const floorVertex = `varying vec3 vWorld;void main(){vec4 w=modelMatrix*vec4(position,1.);vWorld=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`
-const floorFragment = `
-uniform float uTime;
-varying vec3 vWorld;
-float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-void main(){
-  vec2 p=vWorld.xz;
-  vec3 col=vec3(.013,.018,.032);
-  col+=vec3(.05,.2,.24)*exp(-dot(p-vec2(-3.65,.3),p-vec2(-3.65,.3))*.45);
-  col+=vec3(.3,.15,.075)*exp(-dot(p-vec2(3.3,-.2),p-vec2(3.3,-.2))*.5);
-  col+=vec3(.17,.1,.27)*exp(-dot(p-vec2(-2.2,-3.4),p-vec2(-2.2,-3.4))*.38);
-  col+=vec3(.24,.19,.11)*exp(-dot(p-vec2(1.15,-4.9),p-vec2(1.15,-4.9))*.4);
-  float sheen=exp(-pow(p.x*.22,2.))*exp(-pow((p.y+1.5)*.09,2.))*.035;
-  col+=vec3(.25,.32,.44)*sheen;
-  float rings=0.;
-  rings+=pow(abs(sin(length(p-vec2(-3.65,.3))*5.2-uTime*.12)),24.)*exp(-dot(p-vec2(-3.65,.3),p-vec2(-3.65,.3))*.7);
-  rings+=pow(abs(sin(length(p-vec2(3.3,-.2))*5.2-uTime*.12)),24.)*exp(-dot(p-vec2(3.3,-.2),p-vec2(3.3,-.2))*.7);
-  col+=vec3(.2,.32,.36)*rings*.12;
-  float dist=length(vWorld-cameraPosition);
-  col=mix(col,vec3(.036,.042,.072),smoothstep(8.,30.,dist)*.72);
-  float n=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);
-  col+=(n-.5)*.004;
-  gl_FragColor=vec4(col,1.);
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
-}
-`
-const backdropVertex = `varying vec3 vDir;void main(){vDir=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`
-const backdropFragment = `
-varying vec3 vDir;
-void main(){
-  vec3 d=normalize(vDir);
-  float h=d.y*.5+.5;
-  vec3 low=vec3(.04,.045,.075);
-  vec3 mid=vec3(.055,.06,.115);
-  vec3 high=vec3(.012,.016,.036);
-  vec3 col=mix(low,mid,smoothstep(.02,.5,h));
-  col=mix(col,high,smoothstep(.45,.95,h));
-  col+=vec3(.18,.13,.1)*exp(-pow((h-.46)*7.,2.))*exp(-pow(d.x*.9-.08,2.))*.4;
-  col+=vec3(.06,.18,.22)*exp(-pow((h-.44)*8.,2.))*exp(-pow(d.x*.8+.55,2.))*.42;
-  float n=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);
-  col+=(n-.5)*.005;
-  gl_FragColor=vec4(col,1.);
-}
-`
-
 function createGalleryEnvironment(): THREE.DataTexture {
   const width = 64
   const height = 32
@@ -178,15 +135,16 @@ function createGalleryEnvironment(): THREE.DataTexture {
       const theta = (x / (width - 1)) * Math.PI * 2
       const phi = (y / (height - 1)) * Math.PI
       dir.set(Math.sin(phi) * Math.cos(theta), Math.cos(phi), Math.sin(phi) * Math.sin(theta))
-      let r = 0.02 + 0.04 * Math.max(0, -dir.y)
-      let g = 0.025 + 0.055 * Math.max(0, -dir.y)
-      let b = 0.055 + 0.08 * Math.max(0, dir.y)
-      const w = Math.pow(Math.max(0, dir.dot(warm)), 10) * 1.4
-      const c = Math.pow(Math.max(0, dir.dot(cool)), 9) * 1.0
-      const k = Math.pow(Math.max(0, dir.dot(copper)), 8) * 0.8
-      r += w + c * 0.1 + k * 0.9
-      g += w * 0.72 + c * 0.58 + k * 0.42
-      b += w * 0.42 + c * 0.68 + k * 0.2
+      let r = 0.16 + 0.12 * Math.max(0, -dir.y)
+      let g = 0.13 + 0.1 * Math.max(0, -dir.y)
+      let b = 0.1 + 0.12 * Math.max(0, dir.y)
+      const w = Math.pow(Math.max(0, dir.dot(warm)), 8) * 1.55
+      const c = Math.pow(Math.max(0, dir.dot(cool)), 8) * 1.05
+      const k = Math.pow(Math.max(0, dir.dot(copper)), 8) * 0.6
+      const ceil = Math.pow(Math.max(0, dir.y), 3) * 0.9
+      r += w + c * 0.18 + k * 0.85 + ceil * 0.95
+      g += w * 0.76 + c * 0.58 + k * 0.46 + ceil * 0.76
+      b += w * 0.5 + c * 0.72 + k * 0.24 + ceil * 0.42
       const index = (y * width + x) * 4
       data[index] = Math.min(255, Math.round(Math.pow(Math.min(1, r), 0.4545) * 255))
       data[index + 1] = Math.min(255, Math.round(Math.pow(Math.min(1, g), 0.4545) * 255))
@@ -399,8 +357,9 @@ interface SeedLevel {
 export class Morph extends BaseWorld {
   id = 'morph' as const
   private envTexture: THREE.DataTexture
-  private backdrop?: THREE.Mesh
-  private floorMaterial: THREE.ShaderMaterial
+  private archTextures: THREE.Texture[] = []
+  private decorTextures: THREE.Texture[] = []
+  private decorAnimated: THREE.ShaderMaterial[] = []
   private gyroidMaterial: THREE.ShaderMaterial
   private apertureMaterial: THREE.ShaderMaterial
   private aperture = new THREE.Group()
@@ -411,6 +370,10 @@ export class Morph extends BaseWorld {
   private bloomDummy = new THREE.Object3D()
   private seedLevels: SeedLevel[] = []
   private sculptureGroups: THREE.Group[] = []
+  private hitTargets: THREE.Object3D[] = []
+  private pedestalMarble: THREE.MeshStandardMaterial
+  private pedestalRose: THREE.MeshStandardMaterial
+  private pedestalGold: THREE.MeshStandardMaterial
   private focusTween: { fromTarget: THREE.Vector3; toTarget: THREE.Vector3; fromYaw: number; toYaw: number; fromPitch: number; toPitch: number; fromDistance: number; toDistance: number; elapsed: number; duration: number } | null = null
   private time = 0
   private pointer = new THREE.Vector2()
@@ -419,64 +382,65 @@ export class Morph extends BaseWorld {
 
   constructor() {
     super()
-    this.minDistance = 3.0
-    this.maxDistance = 17
-    this.panRadius = 4.2
-    this.panCenter.set(0, 0.5, -1.8)
-    this.minPitch = -0.05
-    this.maxPitch = 1.15
-    this.setDefaultPose({ position: [0, 2.3, 10.8], target: [0, 0.5, -1.8] })
+    this.minDistance = 2.6
+    this.maxDistance = 22
+    this.panRadius = 11
+    this.panCenter.set(0, 2.4, -4.0)
+    this.minPitch = -0.6
+    this.maxPitch = 1.05
+    this.setDefaultPose({ position: [-0.9, 3.6, 14.1], target: [0.25, 2.55, -4.2] })
     this.envTexture = createGalleryEnvironment()
-    this.root.add(new THREE.HemisphereLight('#9b91cf', '#090e1a', 0.85))
-    const key = new THREE.DirectionalLight('#ffe0bd', 2.2)
-    key.position.set(-5, 8, 7)
+    this.pedestalMarble = new THREE.MeshStandardMaterial({ color: '#efe6d6', roughness: 0.34, metalness: 0.05, envMap: this.envTexture, envMapIntensity: 0.65 })
+    this.pedestalRose = new THREE.MeshStandardMaterial({ color: '#c9a39c', roughness: 0.38, metalness: 0.05, envMap: this.envTexture, envMapIntensity: 0.55 })
+    this.pedestalGold = new THREE.MeshStandardMaterial({ color: '#c9a14d', roughness: 0.28, metalness: 0.9, envMap: this.envTexture, envMapIntensity: 1.15 })
+    this.root.add(new THREE.HemisphereLight('#f4e8d8', '#6b5a45', 0.68))
+    const key = new THREE.DirectionalLight('#ffe0b8', 1.55)
+    key.position.set(-6, 8, 8)
     this.root.add(key)
-    const cool = new THREE.DirectionalLight('#5fb9c9', 1.6)
-    cool.position.set(6, 4, -3)
-    this.root.add(cool)
-    const pearlLight = new THREE.PointLight('#ffcf9a', 7, 13, 2)
-    pearlLight.position.set(-1.5, 3.2, 1.8)
-    this.root.add(pearlLight)
-    const tealLight = new THREE.PointLight('#4ec1c8', 6, 12, 2)
-    tealLight.position.set(2.2, 2.4, -3.2)
-    this.root.add(tealLight)
-    this.floorMaterial = new THREE.ShaderMaterial({ uniforms: { uTime: { value: 0 } }, vertexShader: floorVertex, fragmentShader: floorFragment, depthWrite: true })
+    const crossingLight = new THREE.PointLight('#ffd7a0', 18, 18, 2)
+    crossingLight.position.set(0, 7, -4.4)
+    this.root.add(crossingLight)
+    const naveLight = new THREE.PointLight('#ffe3bd', 12, 16, 2)
+    naveLight.position.set(0, 5.5, 4.7)
+    this.root.add(naveLight)
     this.gyroidMaterial = new THREE.ShaderMaterial({ uniforms: { uTime: { value: 0 }, uPointer: { value: new THREE.Vector2() } }, vertexShader: gyroidVertex, fragmentShader: gyroidFragment, side: THREE.DoubleSide })
     this.apertureMaterial = new THREE.ShaderMaterial({ uniforms: { uTime: { value: 0 } }, vertexShader: apertureVertex, fragmentShader: apertureFragment, transparent: true, depthWrite: false, side: THREE.DoubleSide })
-    this.buildGallery()
+    const architecture = buildMorphArchitecture(this.envTexture)
+    this.archTextures = architecture.textures
+    this.root.add(architecture.group)
+    const decor = buildMorphDecor(this.envTexture, architecture.mats)
+    this.decorTextures = decor.textures
+    this.decorAnimated = decor.animatedMaterials
+    this.root.add(decor.group)
     this.buildSculptures()
   }
 
-  private buildGallery(): void {
-    const backdropMaterial = new THREE.ShaderMaterial({ vertexShader: backdropVertex, fragmentShader: backdropFragment, side: THREE.BackSide, depthWrite: false })
-    this.backdrop = new THREE.Mesh(new THREE.SphereGeometry(55, 32, 16), backdropMaterial)
-    this.backdrop.renderOrder = -10
-    this.root.add(this.backdrop)
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), this.floorMaterial)
-    floor.rotation.x = -Math.PI / 2
-    floor.position.y = -1.46
-    floor.receiveShadow = true
-    this.root.add(floor)
-  }
-
-  private addPedestal(x: number, z: number, accent: string, focusId: string): void {
-    const stone = new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.52, metalness: 0.38, envMap: this.envTexture, envMapIntensity: 0.55 })
-    const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(1.02, 1.2, 0.85, 28), stone)
-    pedestal.position.set(x, -1.025, z)
-    pedestal.userData.interaction = { kind: 'focus', id: focusId }
-    this.root.add(pedestal)
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.96, 0.022, 6, 64), new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 0.55, roughness: 0.35, metalness: 0.55 }))
+  private addPedestal(x: number, yBase: number, z: number, height: number, accent: string, focusId: string, radius = 0.85): void {
+    const group = new THREE.Group()
+    group.position.set(x, yBase, z)
+    group.userData.interaction = { kind: 'focus', id: focusId }
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.94, radius * 1.04, height * 0.82, 32), this.pedestalMarble)
+    body.position.y = height * 0.41
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.04, radius * 1.16, height * 0.1, 32), this.pedestalRose)
+    base.position.y = height * 0.05
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.02, radius * 0.98, height * 0.08, 32), this.pedestalMarble)
+    cap.position.y = height * 0.96
+    const band = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.96, 0.028, 8, 48), this.pedestalGold)
+    band.rotation.x = Math.PI / 2
+    band.position.y = height * 0.86
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.9, 0.022, 6, 56), new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 0.5, roughness: 0.35, metalness: 0.5 }))
     ring.rotation.x = Math.PI / 2
-    ring.position.set(x, -0.596, z)
-    ring.userData.interaction = { kind: 'focus', id: focusId }
-    this.root.add(ring)
+    ring.position.y = height + 0.02
+    group.add(body, base, cap, band, ring)
+    this.root.add(group)
+    this.hitTargets.push(group)
   }
 
   private buildSculptures(): void {
-    this.addPedestal(-3.65, 0.3, '#5fc3c4', 'sculpture-gyroid')
-    this.addPedestal(3.3, -0.2, '#d58d62', 'sculpture-knot')
-    this.addPedestal(-2.2, -3.4, '#9f8bd8', 'sculpture-bloom')
-    this.addPedestal(1.15, -4.9, '#e7c48b', 'sculpture-seed')
+    this.addPedestal(-7.9, 0, -4.4, 0.95, '#5fc3c4', 'sculpture-gyroid', 0.88)
+    this.addPedestal(7.9, 0, -4.4, 0.95, '#d58d62', 'sculpture-knot', 0.88)
+    this.addPedestal(0, 0, -4.4, 0.9, '#9f8bd8', 'sculpture-bloom', 1.02)
+    this.addPedestal(1.25, 1.5, -13.4, 0.75, '#e7c48b', 'sculpture-seed', 0.86)
     this.buildGyroid()
     this.buildKnot()
     this.buildBloom()
@@ -486,14 +450,15 @@ export class Morph extends BaseWorld {
   private registerFocus(group: THREE.Group, id: string): void {
     group.userData.interaction = { kind: 'focus', id }
     this.sculptureGroups.push(group)
+    this.hitTargets.push(group)
     this.root.add(group)
   }
 
   private buildGyroid(): void {
     const group = new THREE.Group()
-    group.position.set(-3.65, 0.64, 0.3)
+    group.position.set(-7.9, 1.5, -4.4)
     group.rotation.y = 0.35
-    group.scale.setScalar(0.9)
+    group.scale.setScalar(0.95)
     const mesh = new THREE.Mesh(createGyroidGeometry(), this.gyroidMaterial)
     group.add(mesh)
     this.registerFocus(group, 'sculpture-gyroid')
@@ -501,7 +466,7 @@ export class Morph extends BaseWorld {
 
   private buildKnot(): void {
     const group = new THREE.Group()
-    group.position.set(3.3, 0.72, -0.2)
+    group.position.set(7.9, 1.55, -4.4)
     const curve = new TorusKnotCurve(0.95, 0.4, 2, 3)
     const pearl = new THREE.MeshPhysicalMaterial({ color: '#d9d1d8', roughness: 0.24, metalness: 0.5, clearcoat: 0.75, clearcoatRoughness: 0.2, envMap: this.envTexture, envMapIntensity: 1.05 })
     const copper = new THREE.MeshPhysicalMaterial({ color: '#c27a56', roughness: 0.3, metalness: 0.65, clearcoat: 0.45, clearcoatRoughness: 0.28, emissive: '#3d1c0d', emissiveIntensity: 0.25, envMap: this.envTexture, envMapIntensity: 1.0 })
@@ -515,8 +480,8 @@ export class Morph extends BaseWorld {
   }
 
   private buildBloom(): void {
-    this.bloomGroup.position.set(-2.2, 0.72, -3.4)
-    this.bloomGroup.scale.setScalar(1.2)
+    this.bloomGroup.position.set(0, 2.0, -4.4)
+    this.bloomGroup.scale.setScalar(1.25)
     const petalGeometry = createPetalGeometry()
     const pearl = new THREE.MeshPhysicalMaterial({ color: '#ddd4dc', roughness: 0.28, metalness: 0.36, clearcoat: 0.72, clearcoatRoughness: 0.22, side: THREE.DoubleSide, envMap: this.envTexture, envMapIntensity: 1.0 })
     const copper = new THREE.MeshPhysicalMaterial({ color: '#c07a58', roughness: 0.32, metalness: 0.56, clearcoat: 0.5, clearcoatRoughness: 0.28, side: THREE.DoubleSide, emissive: '#3a190c', emissiveIntensity: 0.2, envMap: this.envTexture, envMapIntensity: 0.95 })
@@ -563,7 +528,7 @@ export class Morph extends BaseWorld {
 
   private buildSeed(): void {
     const seed = new THREE.Group()
-    seed.position.set(1.15, 0.72, -4.9)
+    seed.position.set(1.25, 3.57, -13.4)
     seed.scale.setScalar(1.05)
     const copper = new THREE.MeshPhysicalMaterial({ color: '#c27d59', roughness: 0.3, metalness: 0.62, clearcoat: 0.5, clearcoatRoughness: 0.25, emissive: '#35170b', emissiveIntensity: 0.22, envMap: this.envTexture, envMapIntensity: 1.0 })
     const pearl = new THREE.MeshPhysicalMaterial({ color: '#d7d0da', roughness: 0.28, metalness: 0.42, clearcoat: 0.68, clearcoatRoughness: 0.22, envMap: this.envTexture, envMapIntensity: 1.0 })
@@ -642,16 +607,102 @@ export class Morph extends BaseWorld {
     const hit = new THREE.Mesh(new THREE.SphereGeometry(0.92, 16, 10), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }))
     this.aperture.add(hit)
     this.aperture.userData.portalId = 'aperture'
-    this.portals.push({ id: 'aperture', target: 'abyss', label: 'Enter the patterned aperture', shortLabel: 'Patterned aperture', anchor: new THREE.Vector3(1.15, 0.773, -4.186), color: '#3f9fa5', motif: 'aperture', object: this.aperture })
+    this.portals.push({ id: 'aperture', target: 'abyss', label: 'Enter the patterned aperture', shortLabel: 'Patterned aperture', anchor: new THREE.Vector3(1.25, 3.62, -12.69), color: '#3f9fa5', motif: 'aperture', object: this.aperture })
+  }
+
+  hitTest(raycaster: THREE.Raycaster): Interaction | null {
+    const hits = raycaster.intersectObjects(this.hitTargets, true)
+    for (const hit of hits) {
+      let object: THREE.Object3D | null = hit.object
+      while (object && object !== this.root) {
+        const data = object.userData as { interaction?: Interaction; portalId?: string }
+        if (data.interaction) return data.interaction
+        if (data.portalId) {
+          const portal = this.portals.find((item) => item.id === data.portalId)
+          if (portal) return { kind: 'portal', portal }
+        }
+        object = object.parent
+      }
+    }
+    return null
+  }
+
+  private clampTarget(): void {
+    this.target.x = clamp(this.target.x, -9.4, 9.4)
+    this.target.y = clamp(this.target.y, 0.9, 4.8)
+    this.target.z = clamp(this.target.z, -13.2, 12.5)
+  }
+
+  private maxXAt(z: number): number {
+    if (z >= -9.3) return 4.2
+    if (z >= -9.9) return 4.2 + (2.9 - 4.2) * ((-9.3 - z) / 0.6)
+    return 2.9
+  }
+
+  private minYAt(z: number): number {
+    if (z >= -10) return 0.95
+    return 0.95 + 1.5 * clamp((-10 - z) / 2.2, 0, 1)
+  }
+
+  private yMaxAt(z: number): number {
+    return z < -9.3 ? 5.7 : 5.25
+  }
+
+  private insideCorridor(x: number, y: number, z: number): boolean {
+    if (z < -11.6 || z > 14.2) return false
+    if (Math.abs(x) > this.maxXAt(z)) return false
+    return y >= this.minYAt(z) && y <= this.yMaxAt(z)
+  }
+
+  private hitsBloom(x: number, y: number, z: number): boolean {
+    return y < 3.15 && Math.hypot(x, z + 4.4) < 1.7
+  }
+
+  private freeSpot(x: number, y: number, z: number): boolean {
+    return this.insideCorridor(x, y, z) && !this.hitsBloom(x, y, z)
+  }
+
+  private clampToCorridor(point: THREE.Vector3): THREE.Vector3 {
+    const z = clamp(point.z, -11.6, 14.2)
+    const maxX = this.maxXAt(z)
+    return new THREE.Vector3(clamp(point.x, -maxX, maxX), clamp(point.y, this.minYAt(z), this.yMaxAt(z)), z)
   }
 
   protected applyCamera(): void {
-    super.applyCamera()
-    if (this.camera && this.camera.position.y < 0.28) {
-      this.camera.position.y = 0.28
-      this.camera.lookAt(this.target)
-      this.camera.updateMatrixWorld()
+    if (!this.camera) return
+    this.clampTarget()
+    const cp = Math.cos(this.pitch)
+    const dir = new THREE.Vector3(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp)
+    const ideal = this.target.clone().addScaledVector(dir, this.distance)
+    const targetFree = this.freeSpot(this.target.x, this.target.y, this.target.z)
+    if (targetFree) {
+      if (this.freeSpot(ideal.x, ideal.y, ideal.z)) {
+        this.camera.position.copy(ideal)
+      } else {
+        let lo = 0
+        let hi = this.distance
+        for (let i = 0; i < 14; i += 1) {
+          const mid = (lo + hi) / 2
+          if (this.freeSpot(this.target.x + dir.x * mid, this.target.y + dir.y * mid, this.target.z + dir.z * mid)) lo = mid
+          else hi = mid
+        }
+        this.camera.position.copy(this.target).addScaledVector(dir, lo)
+      }
+    } else {
+      this.camera.position.copy(this.clampToCorridor(ideal))
     }
+    if (this.camera.position.y < 3.15) {
+      const dx = this.camera.position.x
+      const dz = this.camera.position.z + 4.4
+      const r = Math.hypot(dx, dz)
+      if (r < 1.7 && r > 0.0001) {
+        const scale = 1.7 / r
+        this.camera.position.x = dx * scale
+        this.camera.position.z = -4.4 + dz * scale
+      }
+    }
+    this.camera.lookAt(this.target)
+    this.camera.updateMatrixWorld()
   }
 
   drag(dx: number, dy: number, camera: THREE.PerspectiveCamera): void {
@@ -662,7 +713,6 @@ export class Morph extends BaseWorld {
   pan(dx: number, dy: number, camera: THREE.PerspectiveCamera): void {
     this.focusTween = null
     super.pan(dx, dy, camera)
-    this.target.y = clamp(this.target.y, -0.2, 2.6)
     this.applyCamera()
   }
 
@@ -674,7 +724,11 @@ export class Morph extends BaseWorld {
   move(amount: number, camera: THREE.PerspectiveCamera): void {
     this.camera = camera
     this.focusTween = null
-    this.distance = clamp(this.distance - amount * 0.55, this.minDistance, this.maxDistance)
+    const forward = this.target.clone().sub(camera.position)
+    if (forward.lengthSq() < 0.0001) return
+    this.target.addScaledVector(forward.normalize(), amount)
+    const offset = this.target.clone().sub(this.panCenter)
+    if (offset.length() > this.panRadius) this.target.copy(this.panCenter).add(offset.setLength(this.panRadius))
     this.applyCamera()
   }
 
@@ -721,10 +775,10 @@ export class Morph extends BaseWorld {
 
   getProximityHint(camera: THREE.PerspectiveCamera): string {
     const portal = this.portals[0]
-    if (portal && camera.position.distanceTo(portal.anchor) < 3.4 && isOnScreen(portal.anchor, camera)) return 'Enter the patterned aperture'
+    if (portal && camera.position.distanceTo(portal.anchor) < 3.8 && isOnScreen(portal.anchor, camera)) return 'Enter the patterned aperture'
     for (const sculpture of MORPH_SCULPTURES) {
       const group = this.sculptureGroups.find((item) => item.userData.interaction?.id === sculpture.id)
-      if (group && camera.position.distanceTo(group.position) < 2.8 && isOnScreen(group.position, camera)) return sculpture.prompt
+      if (group && camera.position.distanceTo(group.position) < 3.6 && isOnScreen(group.position, camera)) return sculpture.prompt
     }
     if (this.frozen) return 'Forms held · click to release'
     return ''
@@ -740,6 +794,10 @@ export class Morph extends BaseWorld {
   }
 
   dispose(): void {
+    this.archTextures.forEach((texture) => texture.dispose())
+    this.decorTextures.forEach((texture) => texture.dispose())
+    this.archTextures = []
+    this.decorTextures = []
     this.envTexture.dispose()
     super.dispose()
   }
@@ -752,8 +810,7 @@ export class Morph extends BaseWorld {
     this.gyroidMaterial.uniforms.uTime.value = this.time
     this.gyroidMaterial.uniforms.uPointer.value.copy(this.pointer)
     this.apertureMaterial.uniforms.uTime.value = this.time
-    this.floorMaterial.uniforms.uTime.value = this.time
-    if (this.backdrop) this.backdrop.position.copy(camera.position)
+    for (const material of this.decorAnimated) material.uniforms.uTime.value = this.time
     this.advanceFocusTween(dt)
     if (this.bloomCore) this.bloomCore.scale.setScalar(1 + Math.sin(this.time * 1.1) * 0.05)
     let proximity = 0
