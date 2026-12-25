@@ -252,6 +252,96 @@ function drawRadial(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   ctx.fillRect(0, 0, w, h)
 }
 
+function drawBronzePatina(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  const base = ctx.createLinearGradient(0, 0, w, h)
+  base.addColorStop(0, '#57452f')
+  base.addColorStop(0.5, '#3f3123')
+  base.addColorStop(1, '#5a4630')
+  ctx.fillStyle = base
+  ctx.fillRect(0, 0, w, h)
+  const r = rng(131)
+  for (let i = 0; i < 80; i += 1) {
+    const x = r() * w
+    const y = r() * h
+    const rad = 10 + r() * 55
+    const g = ctx.createRadialGradient(x, y, 0, x, y, rad)
+    const kind = r()
+    if (kind < 0.38) g.addColorStop(0, 'rgba(74,112,98,.32)')
+    else if (kind < 0.62) g.addColorStop(0, 'rgba(28,22,16,.34)')
+    else if (kind < 0.85) g.addColorStop(0, 'rgba(126,102,72,.24)')
+    else g.addColorStop(0, 'rgba(96,78,54,.22)')
+    g.addColorStop(1, 'rgba(0,0,0,0)')
+    ctx.fillStyle = g
+    ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2)
+  }
+  for (let i = 0; i < 40; i += 1) {
+    ctx.strokeStyle = r() > 0.5 ? 'rgba(84,116,102,.2)' : 'rgba(30,24,18,.25)'
+    ctx.lineWidth = 1 + r() * 2
+    ctx.beginPath()
+    const x = r() * w
+    const y = r() * h
+    ctx.moveTo(x, y)
+    ctx.bezierCurveTo(x + r() * 50 - 25, y + r() * 26 - 13, x + r() * 80 - 40, y + r() * 36 - 18, x + r() * 110 - 55, y + r() * 46 - 23)
+    ctx.stroke()
+  }
+}
+
+function drawContactShadow(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  ctx.clearRect(0, 0, w, h)
+  const g = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2)
+  g.addColorStop(0, 'rgba(18,12,8,.82)')
+  g.addColorStop(0.42, 'rgba(18,12,8,.48)')
+  g.addColorStop(0.75, 'rgba(18,12,8,.14)')
+  g.addColorStop(1, 'rgba(18,12,8,0)')
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, w, h)
+}
+
+function drawSunPool(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  ctx.clearRect(0, 0, w, h)
+  const g = ctx.createRadialGradient(w / 2, h / 2, 6, w / 2, h / 2, w * 0.56)
+  g.addColorStop(0, 'rgba(255,231,186,.95)')
+  g.addColorStop(0.55, 'rgba(255,214,158,.58)')
+  g.addColorStop(0.82, 'rgba(255,204,146,.2)')
+  g.addColorStop(1, 'rgba(255,204,146,0)')
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, w, h)
+  ctx.globalCompositeOperation = 'destination-out'
+  ctx.fillStyle = 'rgba(0,0,0,.62)'
+  ctx.fillRect(w * 0.48, 0, w * 0.04, h)
+  ctx.fillRect(0, h * 0.36, w, h * 0.045)
+  ctx.fillRect(0, h * 0.64, w, h * 0.045)
+  ctx.globalCompositeOperation = 'source-over'
+}
+
+function drawBeam(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  ctx.clearRect(0, 0, w, h)
+  const v = ctx.createLinearGradient(0, 0, 0, h)
+  v.addColorStop(0, 'rgba(255,236,204,.9)')
+  v.addColorStop(0.35, 'rgba(255,224,178,.5)')
+  v.addColorStop(1, 'rgba(255,214,164,0)')
+  ctx.fillStyle = v
+  ctx.fillRect(0, 0, w, h)
+  const mask = ctx.createLinearGradient(0, 0, w, 0)
+  mask.addColorStop(0, 'rgba(0,0,0,1)')
+  mask.addColorStop(0.18, 'rgba(0,0,0,.55)')
+  mask.addColorStop(0.5, 'rgba(0,0,0,.12)')
+  mask.addColorStop(0.82, 'rgba(0,0,0,.55)')
+  mask.addColorStop(1, 'rgba(0,0,0,1)')
+  ctx.globalCompositeOperation = 'destination-out'
+  ctx.fillStyle = mask
+  ctx.fillRect(0, 0, w, h)
+  ctx.globalCompositeOperation = 'source-over'
+  const r = rng(77)
+  ctx.globalCompositeOperation = 'destination-out'
+  for (let i = 0; i < 7; i += 1) {
+    const x = w * (0.12 + i * 0.13)
+    ctx.fillStyle = `rgba(0,0,0,${0.1 + r() * 0.14})`
+    ctx.fillRect(x, 0, w * 0.025, h)
+  }
+  ctx.globalCompositeOperation = 'source-over'
+}
+
 function mergeParts(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
   const clean = parts.map((part) => {
     const g = part.index ? part.toNonIndexed() : part.clone()
@@ -587,15 +677,17 @@ export function buildMorphDecor(env: THREE.DataTexture, mats: Mats): MorphDecor 
   }
   const rotatePoint = (x: number, z: number, yaw: number): [number, number] => [x * Math.cos(yaw) + z * Math.sin(yaw), -x * Math.sin(yaw) + z * Math.cos(yaw)]
 
-  const crystalMat = new THREE.MeshPhysicalMaterial({ color: '#fff6e6', roughness: 0.07, metalness: 0.05, envMap: env, envMapIntensity: 1.9, emissive: '#ffe2b0', emissiveIntensity: 0.32, clearcoat: 1, clearcoatRoughness: 0.04, flatShading: true })
+  const crystalMat = new THREE.MeshPhysicalMaterial({ color: '#fff6e6', roughness: 0.08, metalness: 0.05, envMap: env, envMapIntensity: 1.7, emissive: '#ffe2b0', emissiveIntensity: 0.12, clearcoat: 1, clearcoatRoughness: 0.05, flatShading: true })
   const waxMat = new THREE.MeshStandardMaterial({ color: '#f4ead8', roughness: 0.5, metalness: 0 })
   const flameMat = new THREE.MeshBasicMaterial({ color: '#fff2cc', toneMapped: false, fog: false })
-  const bronzeMat = new THREE.MeshStandardMaterial({ color: '#4d3b2a', roughness: 0.38, metalness: 0.85, envMap: env, envMapIntensity: 0.95 })
-  const orbMat = new THREE.MeshStandardMaterial({ color: '#ffe6bc', emissive: '#ffd090', emissiveIntensity: 1.6, roughness: 0.2, metalness: 0.1 })
+  const bronzeTex = canvasTexture(512, 512, drawBronzePatina)
+  if (bronzeTex) textures.push(bronzeTex)
+  const bronzeMat = new THREE.MeshStandardMaterial({ color: bronzeTex ? '#ffffff' : '#4d3b2a', map: bronzeTex, roughness: 0.5, metalness: 0.8, envMap: env, envMapIntensity: 1.0 })
+  const orbMat = new THREE.MeshStandardMaterial({ color: '#ffe6bc', emissive: '#ffd090', emissiveIntensity: 1.15, roughness: 0.22, metalness: 0.1 })
   const statueMat = mats.marbleWhite.clone()
-  statueMat.color.set('#e7decf')
-  statueMat.roughness = 0.44
-  statueMat.envMapIntensity = 0.5
+  statueMat.color.set('#f2ece2')
+  statueMat.roughness = 0.36
+  statueMat.envMapIntensity = 0.8
   statueMat.needsUpdate = true
 
   const stemProfile = [
@@ -628,7 +720,7 @@ export function buildMorphDecor(env: THREE.DataTexture, mats: Mats): MorphDecor 
     batch.add(new THREE.TorusGeometry(0.15 * ch.scale, 0.022 * ch.scale, 6, 20), mats.gold, ch.x, ch.bodyY + 0.78 * ch.scale, ch.z, Math.PI / 2, 0, 0)
     const bottomY = ch.bodyY - 0.92 * ch.scale
     pushCrystal(ch.x, bottomY - 0.12 * ch.scale, ch.z, 0.09 * ch.scale, 0.22 * ch.scale, 0.09 * ch.scale, 0.4)
-    addGlow(ch.x, ch.bodyY, ch.z, 2.1 * ch.scale, [1, 0.82, 0.56])
+    addGlow(ch.x, ch.bodyY, ch.z, 1.55 * ch.scale, [1, 0.82, 0.56])
     const chainTop = ch.topY
     const chainBottom = ch.bodyY + 1.05 * ch.scale
     const links = Math.max(2, Math.round((chainTop - chainBottom) / (0.13 * ch.scale)))
@@ -653,10 +745,10 @@ export function buildMorphDecor(env: THREE.DataTexture, mats: Mats): MorphDecor 
         batch.add(new THREE.CylinderGeometry(0.052 * ch.scale, 0.034 * ch.scale, 0.06 * ch.scale, 8), mats.gold, ch.x + tx, tipY + 0.02 * ch.scale, ch.z + tz)
         pushCandle(ch.x + tx, tipY + 0.13 * ch.scale, ch.z + tz)
         pushFlame(ch.x + tx, tipY + 0.27 * ch.scale, ch.z + tz)
-        addGlow(ch.x + tx, tipY + 0.28 * ch.scale, ch.z + tz, 0.34 * ch.scale, [1, 0.88, 0.66])
+        addGlow(ch.x + tx, tipY + 0.28 * ch.scale, ch.z + tz, 0.24 * ch.scale, [1, 0.88, 0.66])
         pushCrystal(ch.x + tx, tipY - 0.1 * ch.scale, ch.z + tz, 0.038 * ch.scale, 0.1 * ch.scale, 0.038 * ch.scale, a)
         pushCrystal(ch.x + tx * 0.98, tipY - 0.22 * ch.scale, ch.z + tz * 0.98, 0.03 * ch.scale, 0.075 * ch.scale, 0.03 * ch.scale, a + 0.5)
-        addGlow(ch.x + tx, tipY - 0.1 * ch.scale, ch.z + tz, 0.16 * ch.scale, [1, 0.92, 0.78])
+        addGlow(ch.x + tx, tipY - 0.1 * ch.scale, ch.z + tz, 0.1 * ch.scale, [1, 0.92, 0.78])
       }
       for (let i = 0; i < tier.count; i += 1) {
         const p0 = tips[i]
@@ -693,10 +785,10 @@ export function buildMorphDecor(env: THREE.DataTexture, mats: Mats): MorphDecor 
       batch.add(new THREE.CylinderGeometry(0.038, 0.025, 0.045, 8), mats.gold, tx, ty + 0.015, tz)
       pushCandle(tx, ty + 0.1, tz)
       pushFlame(tx, ty + 0.23, tz)
-      addGlow(tx, ty + 0.24, tz, 0.26, [1, 0.87, 0.64])
+      addGlow(tx, ty + 0.24, tz, 0.18, [1, 0.87, 0.64])
       pushCrystal(tx, ty - 0.08, tz, 0.03, 0.08, 0.03, side)
       pushCrystal(tx + side * 0.02, ty - 0.18, tz, 0.022, 0.06, 0.022, side + 0.5)
-      addGlow(tx, ty - 0.08, tz, 0.13, [1, 0.92, 0.78])
+      addGlow(tx, ty - 0.08, tz, 0.085, [1, 0.92, 0.78])
     }
   }
   for (const side of [-1, 1]) {
@@ -738,7 +830,7 @@ export function buildMorphDecor(env: THREE.DataTexture, mats: Mats): MorphDecor 
   const glowMat = new THREE.ShaderMaterial({
     uniforms: { uTime: { value: 0 } },
     vertexShader: `attribute float aSize; attribute vec3 aColor; attribute float aPhase; uniform float uTime; varying vec3 vColor; varying float vAlpha; void main(){ vec4 mv=modelViewMatrix*vec4(position,1.0); gl_Position=projectionMatrix*mv; float tw=0.84+0.16*sin(uTime*1.5+aPhase); gl_PointSize=min(72.0, aSize*(320.0/max(0.1,-mv.z))*tw); vColor=aColor; vAlpha=tw; }`,
-    fragmentShader: `varying vec3 vColor; varying float vAlpha; void main(){ vec2 p=gl_PointCoord-0.5; float d=length(p); float a=pow(max(0.0,1.0-d*2.0),2.2)*vAlpha; if(a<0.004) discard; gl_FragColor=vec4(vColor,a); }`,
+    fragmentShader: `varying vec3 vColor; varying float vAlpha; void main(){ vec2 p=gl_PointCoord-0.5; float d=length(p); float a=pow(max(0.0,1.0-d*2.0),2.6)*vAlpha; if(a<0.004) discard; gl_FragColor=vec4(vColor,a); }`,
     transparent: true,
     depthWrite: false,
     depthTest: true,
@@ -758,20 +850,118 @@ export function buildMorphDecor(env: THREE.DataTexture, mats: Mats): MorphDecor 
   const radialTex = canvasTexture(128, 128, drawRadial)
   if (radialTex) textures.push(radialTex)
   if (radialTex) {
-    const poolMat = new THREE.MeshBasicMaterial({ map: radialTex, color: '#ffdca8', transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false })
+    const poolMat = new THREE.MeshBasicMaterial({ map: radialTex, color: '#ffd6a2', transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false })
     const pools: [number, number, number, number, number][] = [
       [0, 0.035, 4.92, 6.4, 5.0],
       [0, 0.035, 10.68, 6.4, 5.0],
       [0, 0.04, -4.4, 8.0, 6.2],
       [0.45, 1.515, -13.4, 4.8, 2.2],
     ]
-    for (const [x, y, z, w, h] of pools) {
-      const pool = new THREE.Mesh(new THREE.PlaneGeometry(w, h), poolMat)
-      pool.rotation.x = -Math.PI / 2
-      pool.position.set(x, y, z)
+    const poolGeos = pools.map(([x, y, z, w, h]) => {
+      const geo = new THREE.PlaneGeometry(w, h)
+      geo.rotateX(-Math.PI / 2)
+      geo.translate(x, y, z)
+      return geo
+    })
+    const mergedPool = mergeGeometries(poolGeos, false)
+    poolGeos.forEach((geo) => geo.dispose())
+    if (mergedPool) {
+      const pool = new THREE.Mesh(mergedPool, poolMat)
       pool.renderOrder = 2
       group.add(pool)
     }
+  }
+
+  const sunPoolTex = canvasTexture(256, 128, drawSunPool)
+  if (sunPoolTex) textures.push(sunPoolTex)
+  if (sunPoolTex) {
+    const sunMat = new THREE.MeshBasicMaterial({ map: sunPoolTex, color: '#ffd7a2', transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false })
+    const bayCenters = [2.04, 4.92, 7.8, 10.68, 13.56]
+    const sunGeos: THREE.BufferGeometry[] = []
+    for (const z of bayCenters) {
+      const geo = new THREE.PlaneGeometry(4.8, 2.3)
+      geo.rotateX(-Math.PI / 2)
+      geo.translate(-3.15, 0.033, z)
+      sunGeos.push(geo)
+    }
+    for (const side of [-1, 1]) {
+      const geo = new THREE.PlaneGeometry(2.9, 2.1)
+      geo.rotateX(-Math.PI / 2)
+      geo.translate(side * 8.3, 0.033, -4.4)
+      sunGeos.push(geo)
+    }
+    const mergedSun = mergeGeometries(sunGeos, false)
+    sunGeos.forEach((geo) => geo.dispose())
+    if (mergedSun) {
+      const pool = new THREE.Mesh(mergedSun, sunMat)
+      pool.renderOrder = 2.2
+      group.add(pool)
+    }
+  }
+  const beamTex = canvasTexture(128, 256, drawBeam)
+  if (beamTex) textures.push(beamTex)
+  if (beamTex) {
+    const positions: number[] = []
+    const uvs: number[] = []
+    const indices: number[] = []
+    const addQuad = (a: number[], b: number[], c: number[], d: number[]): void => {
+      const base = positions.length / 3
+      positions.push(...a, ...b, ...c, ...d)
+      uvs.push(0, 0, 1, 0, 1, 1, 0, 1)
+      indices.push(base, base + 1, base + 2, base, base + 2, base + 3)
+    }
+    for (const z of [2.04, 4.92, 7.8, 10.68, 13.56]) {
+      addQuad([-6.02, 4.0, z - 0.72], [-6.02, 4.0, z + 0.72], [-1.85, 0.08, z + 1.02], [-1.85, 0.08, z - 1.02])
+    }
+    addQuad([-10.28, 4.0, -4.4 - 0.68], [-10.28, 4.0, -4.4 + 0.68], [-7.0, 0.08, -4.4 + 0.92], [-7.0, 0.08, -4.4 - 0.92])
+    addQuad([10.28, 4.0, -4.4 + 0.68], [10.28, 4.0, -4.4 - 0.68], [7.0, 0.08, -4.4 - 0.92], [7.0, 0.08, -4.4 + 0.92])
+    const beamGeo = new THREE.BufferGeometry()
+    beamGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+    beamGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
+    beamGeo.setIndex(indices)
+    const beamMat = new THREE.MeshBasicMaterial({ map: beamTex, color: '#ffd6a0', transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false })
+    const beams = new THREE.Mesh(beamGeo, beamMat)
+    beams.renderOrder = 2.5
+    beams.frustumCulled = false
+    group.add(beams)
+  }
+  const contactTex = canvasTexture(128, 128, drawContactShadow)
+  if (contactTex) textures.push(contactTex)
+  if (contactTex) {
+    const shadowMat = new THREE.MeshBasicMaterial({ map: contactTex, color: '#160f0a', transparent: true, opacity: 0.3, depthWrite: false, toneMapped: false })
+    const spots: [number, number, number, number, number][] = [
+      [0, 0.026, -4.4, 3.4, 3.4],
+      [-7.9, 0.026, -4.4, 2.6, 2.6],
+      [7.9, 0.026, -4.4, 2.6, 2.6],
+      [1.25, 1.526, -13.4, 2.2, 2.2],
+      [-2.0, 1.526, -13.15, 1.7, 1.7],
+      [-4.9, 0.026, -8.75, 1.7, 1.7],
+      [4.9, 0.026, -8.75, 1.7, 1.7],
+      [-4.9, 0.026, -0.25, 1.7, 1.7],
+      [4.9, 0.026, -0.25, 1.7, 1.7],
+      [-4.5, 0.026, 8.32, 1.6, 1.5],
+      [4.5, 0.026, 8.32, 1.6, 1.5],
+      [-5.2, 0.026, 3.48, 1.05, 1.05],
+      [5.2, 0.026, 3.48, 1.05, 1.05],
+      [-5.2, 0.026, 9.24, 1.05, 1.05],
+      [5.2, 0.026, 9.24, 1.05, 1.05],
+      [-3.98, 0.026, -9.88, 1.25, 1.25],
+      [3.98, 0.026, -9.88, 1.25, 1.25],
+      [-3.98, 1.526, -12.35, 1.25, 1.25],
+      [3.98, 1.526, -12.35, 1.25, 1.25],
+    ]
+    const shadowMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), shadowMat, spots.length)
+    spots.forEach(([x, y, z, sx, sz], i) => {
+      dummy.position.set(x, y, z)
+      dummy.rotation.set(-Math.PI / 2, 0, 0)
+      dummy.scale.set(sx, sz, 1)
+      dummy.updateMatrix()
+      shadowMesh.setMatrixAt(i, dummy.matrix)
+    })
+    shadowMesh.instanceMatrix.needsUpdate = true
+    shadowMesh.frustumCulled = false
+    shadowMesh.renderOrder = 1.5
+    group.add(shadowMesh)
   }
 
   const museGeo = createMuseGeometry()
@@ -819,7 +1009,7 @@ export function buildMorphDecor(env: THREE.DataTexture, mats: Mats): MorphDecor 
     dummy.scale.set(1, 1.1, 1)
     dummy.updateMatrix()
     orbMesh.setMatrixAt(i, dummy.matrix)
-    addGlow(px, py, pz, 0.72, [1, 0.82, 0.52])
+    addGlow(px, py, pz, 0.55, [1, 0.82, 0.52])
   })
   orbMesh.instanceMatrix.needsUpdate = true
   orbMesh.frustumCulled = false
@@ -849,7 +1039,7 @@ export function buildMorphDecor(env: THREE.DataTexture, mats: Mats): MorphDecor 
   const reliefTextures = [0, 1, 2, 3].map((v) => canvasTexture(512, 512, (ctx, w, h) => drawRelief(ctx, w, h, v)))
   const reliefMats = reliefTextures.map((tex, i) => {
     if (tex) textures.push(tex)
-    return new THREE.MeshStandardMaterial({ color: tex ? '#ffffff' : ['#e9dfcc', '#e2d6c0', '#eadfcd', '#e4d8c3'][i], map: tex, roughness: 0.62, metalness: 0.08, envMap: env, envMapIntensity: 0.35, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.07 })
+    return new THREE.MeshStandardMaterial({ color: tex ? '#ffffff' : ['#e9dfcc', '#e2d6c0', '#eadfcd', '#e4d8c3'][i], map: tex, roughness: 0.55, metalness: 0.05, envMap: env, envMapIntensity: 0.5, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.03 })
   })
   const reliefPlacements: { x: number; y: number; z: number; yaw: number; variant: number; scale: number }[] = [
     { x: -5.51, y: 3.72, z: -7.85, yaw: Math.PI / 2, variant: 0, scale: 0.88 },
@@ -883,7 +1073,7 @@ export function buildMorphDecor(env: THREE.DataTexture, mats: Mats): MorphDecor 
   plaques.forEach((pl) => {
     const tex = canvasTexture(512, Math.round(512 * (pl.h / pl.w)), (ctx, w, h) => drawPlaque(ctx, w, h, pl.title, pl.subtitle))
     if (tex) textures.push(tex)
-    const mat = new THREE.MeshStandardMaterial({ color: tex ? '#ffffff' : '#2c241b', map: tex, roughness: 0.42, metalness: 0.35, envMap: env, envMapIntensity: 0.55 })
+    const mat = new THREE.MeshStandardMaterial({ color: tex ? '#ffffff' : '#2c241b', map: tex, roughness: 0.36, metalness: 0.55, envMap: env, envMapIntensity: 0.8 })
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(pl.w, pl.h), mat)
     mesh.position.set(pl.x, pl.y, pl.z)
     mesh.rotation.y = pl.yaw

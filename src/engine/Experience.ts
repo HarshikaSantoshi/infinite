@@ -28,7 +28,8 @@ interface Transition {
   finalPose: WorldPose
 }
 
-const BACKGROUNDS: Record<WorldId, string> = { cosmos: '#050817', botopia: '#263b3b', morph: '#1b1510', abyss: '#060a1c' }
+const BACKGROUNDS: Record<WorldId, string> = { cosmos: '#050817', botopia: '#263b3b', morph: '#171310', abyss: '#060a1c' }
+const EXPOSURES: Record<WorldId, number> = { cosmos: 1.12, botopia: 1.12, morph: 1.04, abyss: 1.12 }
 const HINTS: Record<WorldId, string> = { cosmos: 'Drag to look · Shift-drag to pan · Q/E to drift · seek the amber relic', botopia: 'Drag to look · scroll to approach · click a bot or place to explore', morph: 'Drag to orbit · Shift-drag to pan · Q/E to walk the galleries · click a sculpture or aperture', abyss: 'Scroll or pinch to zoom · drag to wander · find the luminous core' }
 const FOCUS_INFO: Record<string, { title: string; body: string }> = {
   depot: { title: 'The Depot', body: 'Crates of gathered moss, amber and violet wait beneath the warm windows.' },
@@ -166,38 +167,57 @@ export class Experience {
     }
     world.root.visible = true
     this.setBackground(id)
-    const viewport = new THREE.Vector4()
-    const scissor = new THREE.Vector4()
-    this.renderer.getViewport(viewport)
-    this.renderer.getScissor(scissor)
-    const scissorTest = this.renderer.getScissorTest()
-    const cullFlags: { object: THREE.Object3D; culled: boolean }[] = []
     try {
-      world.root.traverse((object) => {
-        const renderable = object as THREE.Mesh
-        if (renderable.isMesh || (object as THREE.Points).isPoints) {
-          cullFlags.push({ object, culled: object.frustumCulled })
-          object.frustumCulled = false
-        }
-      })
-      this.renderer.setScissorTest(true)
-      this.renderer.setScissor(0, 0, 1, 1)
-      this.renderer.setViewport(0, 0, 1, 1)
-      this.renderer.render(this.scene, this.camera)
+      if (id === 'morph') {
+        this.renderer.compile(this.scene, this.camera)
+        const textures = new Set<THREE.Texture>()
+        world.root.traverse((object) => {
+          const mesh = object as THREE.Mesh
+          if (!mesh.material) return
+          const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+          for (const material of materials) {
+            const data = material as THREE.MeshStandardMaterial
+            for (const texture of [data.map, data.emissiveMap, data.alphaMap, data.envMap, data.bumpMap, data.normalMap, data.roughnessMap, data.metalnessMap]) {
+              if (texture) textures.add(texture)
+            }
+          }
+        })
+        textures.forEach((texture) => this.renderer.initTexture(texture))
+      } else {
+        const cullFlags: { object: THREE.Object3D; culled: boolean }[] = []
+        world.root.traverse((object) => {
+          const renderable = object as THREE.Mesh
+          if (renderable.isMesh || (object as THREE.Points).isPoints) {
+            cullFlags.push({ object, culled: object.frustumCulled })
+            object.frustumCulled = false
+          }
+        })
+        const viewport = new THREE.Vector4()
+        const scissor = new THREE.Vector4()
+        this.renderer.getViewport(viewport)
+        this.renderer.getScissor(scissor)
+        const scissorTest = this.renderer.getScissorTest()
+        this.renderer.setScissorTest(true)
+        this.renderer.setScissor(0, 0, 1, 1)
+        this.renderer.setViewport(0, 0, 1, 1)
+        this.renderer.render(this.scene, this.camera)
+        this.renderer.setScissorTest(scissorTest)
+        this.renderer.setScissor(scissor.x, scissor.y, scissor.z, scissor.w)
+        this.renderer.setViewport(viewport.x, viewport.y, viewport.z, viewport.w)
+        cullFlags.forEach(({ object, culled }) => { object.frustumCulled = culled })
+      }
     } catch {
       /* prewarm is best-effort; the transition path still works */
     }
-    cullFlags.forEach(({ object, culled }) => { object.frustumCulled = culled })
-    this.renderer.setScissorTest(scissorTest)
-    this.renderer.setScissor(scissor.x, scissor.y, scissor.z, scissor.w)
-    this.renderer.setViewport(viewport.x, viewport.y, viewport.z, viewport.w)
     world.root.visible = false
     if (currentWorld) currentWorld.root.visible = currentVisible
     this.setBackground(this.current)
-    try {
-      this.renderer.render(this.scene, this.camera)
-    } catch {
-      /* ignore restore render failure */
+    if (id !== 'morph') {
+      try {
+        this.renderer.render(this.scene, this.camera)
+      } catch {
+        /* ignore restore render failure */
+      }
     }
     this.warmed.add(id)
   }
@@ -209,6 +229,10 @@ export class Experience {
       const target = PORTAL_GRAPH[portalId].to
       if (target !== this.current && !this.warmed.has(target) && !targets.includes(target)) targets.push(target)
     }
+    const priority: WorldId[] = ['abyss', 'cosmos', 'botopia', 'morph']
+    const remaining = (['cosmos', 'botopia', 'morph', 'abyss'] as WorldId[]).filter((id) => id !== this.current && !this.warmed.has(id) && !targets.includes(id))
+    remaining.sort((a, b) => priority.indexOf(a) - priority.indexOf(b))
+    targets.push(...remaining)
     if (targets.length === 0) return
     this.prewarmQueue = targets
     this.pumpPrewarm()
@@ -224,7 +248,7 @@ export class Experience {
       if (this.prewarmQueue.length > 0) this.pumpPrewarm()
     }
     const idle = (window as typeof window & { requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number }).requestIdleCallback
-    if (idle) this.prewarmHandle = idle(run, { timeout: 1200 })
+    if (idle) this.prewarmHandle = idle(run, { timeout: 250 })
     else this.prewarmHandle = window.setTimeout(run, 120)
   }
 
@@ -668,7 +692,8 @@ export class Experience {
 
   private setBackground(world: WorldId): void {
     this.scene.background = new THREE.Color(BACKGROUNDS[world])
-    this.scene.fog = world === 'botopia' ? new THREE.Fog(BACKGROUNDS[world], 18, 42) : world === 'morph' ? new THREE.Fog('#cdbb9e', 26, 55) : null
+    this.renderer.toneMappingExposure = EXPOSURES[world]
+    this.scene.fog = world === 'botopia' ? new THREE.Fog(BACKGROUNDS[world], 18, 42) : world === 'morph' ? new THREE.Fog('#b9b3a8', 32, 70) : null
   }
 
   private worldName(world: WorldId): string {

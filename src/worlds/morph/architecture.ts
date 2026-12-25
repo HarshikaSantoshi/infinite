@@ -22,7 +22,7 @@ function rng(seed: number): () => number {
   }
 }
 
-function canvasTexture(width: number, height: number, draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void, repeat?: [number, number]): Tex {
+function canvasTexture(width: number, height: number, draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void, repeat?: [number, number], linear = false): Tex {
   if (typeof document === 'undefined') return null
   const canvas = document.createElement('canvas')
   canvas.width = width
@@ -31,7 +31,7 @@ function canvasTexture(width: number, height: number, draw: (ctx: CanvasRenderin
   if (!ctx) return null
   draw(ctx, width, height)
   const texture = new THREE.CanvasTexture(canvas)
-  texture.colorSpace = THREE.SRGBColorSpace
+  texture.colorSpace = linear ? THREE.NoColorSpace : THREE.SRGBColorSpace
   texture.wrapS = THREE.RepeatWrapping
   texture.wrapT = THREE.RepeatWrapping
   if (repeat) texture.repeat.set(repeat[0], repeat[1])
@@ -238,13 +238,51 @@ function drawChecker(ctx: CanvasRenderingContext2D, w: number, h: number): void 
 
 function drawMarble(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   const g = ctx.createLinearGradient(0, 0, w, h)
-  g.addColorStop(0, '#f2ebde')
-  g.addColorStop(0.5, '#e8dfcf')
-  g.addColorStop(1, '#f0e7d8')
+  g.addColorStop(0, '#f4efe5')
+  g.addColorStop(0.35, '#ece5d8')
+  g.addColorStop(0.7, '#e8e2d8')
+  g.addColorStop(1, '#f1ebe1')
   ctx.fillStyle = g
   ctx.fillRect(0, 0, w, h)
-  drawVeins(ctx, w, h, 21)
-  drawVeins(ctx, w, h, 42)
+  const r = rng(23)
+  for (let i = 0; i < 22; i += 1) {
+    const cx = r() * w
+    const cy = r() * h
+    const rad = 60 + r() * 160
+    const cloud = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad)
+    const cool = r() > 0.5
+    cloud.addColorStop(0, cool ? 'rgba(178,194,206,.16)' : 'rgba(214,196,184,.14)')
+    cloud.addColorStop(1, 'rgba(255,255,255,0)')
+    ctx.fillStyle = cloud
+    ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2)
+  }
+  for (let pass = 0; pass < 2; pass += 1) {
+    const seed = pass === 0 ? 37 : 61
+    const rr = rng(seed)
+    for (let i = 0; i < 18; i += 1) {
+      const x = rr() * w
+      const y = rr() * h
+      const length = 120 + rr() * 260
+      const angle = (rr() - 0.5) * 1.2
+      const cool = rr() > 0.38
+      ctx.strokeStyle = cool ? `rgba(118,136,150,${0.12 + rr() * 0.14})` : `rgba(160,126,120,${0.1 + rr() * 0.12})`
+      ctx.lineWidth = 1 + rr() * (pass === 0 ? 2.2 : 4.2)
+      ctx.beginPath()
+      ctx.moveTo(x, y)
+      ctx.bezierCurveTo(x + Math.cos(angle) * length * 0.35 + rr() * 40 - 20, y + Math.sin(angle) * length * 0.35 + rr() * 30 - 15, x + Math.cos(angle) * length * 0.7 + rr() * 60 - 30, y + Math.sin(angle) * length * 0.7 + rr() * 40 - 20, x + Math.cos(angle) * length, y + Math.sin(angle) * length)
+      ctx.stroke()
+      if (rr() > 0.55) {
+        ctx.strokeStyle = cool ? 'rgba(110,130,146,.08)' : 'rgba(150,116,112,.07)'
+        ctx.lineWidth = 8 + rr() * 10
+        ctx.stroke()
+      }
+    }
+  }
+  const vignette = ctx.createLinearGradient(0, 0, 0, h)
+  vignette.addColorStop(0, 'rgba(255,255,255,.08)')
+  vignette.addColorStop(1, 'rgba(120,104,88,.06)')
+  ctx.fillStyle = vignette
+  ctx.fillRect(0, 0, w, h)
 }
 
 function drawCoffer(ctx: CanvasRenderingContext2D, w: number, h: number): void {
@@ -961,6 +999,72 @@ function drawFrieze(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   }
 }
 
+function drawGildColor(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  const base = ctx.createLinearGradient(0, 0, w, h)
+  base.addColorStop(0, '#c9a55c')
+  base.addColorStop(0.45, '#b9924a')
+  base.addColorStop(1, '#d2ae64')
+  ctx.fillStyle = base
+  ctx.fillRect(0, 0, w, h)
+  const r = rng(71)
+  for (let i = 0; i < 90; i += 1) {
+    const x = r() * w
+    const y = r() * h
+    const rad = 12 + r() * 55
+    const g = ctx.createRadialGradient(x, y, 0, x, y, rad)
+    const kind = r()
+    if (kind < 0.4) g.addColorStop(0, 'rgba(128,102,54,.22)')
+    else if (kind < 0.7) g.addColorStop(0, 'rgba(86,104,88,.16)')
+    else if (kind < 0.9) g.addColorStop(0, 'rgba(238,210,148,.24)')
+    else g.addColorStop(0, 'rgba(150,104,62,.18)')
+    g.addColorStop(1, 'rgba(255,255,255,0)')
+    ctx.fillStyle = g
+    ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2)
+  }
+  ctx.strokeStyle = 'rgba(92,72,38,.22)'
+  for (let i = 0; i < 26; i += 1) {
+    ctx.lineWidth = 1 + r() * 2
+    ctx.beginPath()
+    const x = r() * w
+    const y = r() * h
+    ctx.moveTo(x, y)
+    ctx.bezierCurveTo(x + r() * 60 - 30, y + r() * 30 - 15, x + r() * 90 - 45, y + r() * 40 - 20, x + r() * 120 - 60, y + r() * 50 - 25)
+    ctx.stroke()
+  }
+}
+
+function drawGildRough(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  const base = ctx.createLinearGradient(0, 0, w, h)
+  base.addColorStop(0, '#c2c2c2')
+  base.addColorStop(0.5, '#aeaeae')
+  base.addColorStop(1, '#c8c8c8')
+  ctx.fillStyle = base
+  ctx.fillRect(0, 0, w, h)
+  const r = rng(93)
+  for (let i = 0; i < 120; i += 1) {
+    const x = r() * w
+    const y = r() * h
+    const rad = 8 + r() * 46
+    const g = ctx.createRadialGradient(x, y, 0, x, y, rad)
+    const v = r() > 0.5 ? 92 + r() * 40 : 190 + r() * 45
+    g.addColorStop(0, `rgba(${v},${v},${v},.42)`)
+    g.addColorStop(1, 'rgba(180,180,180,0)')
+    ctx.fillStyle = g
+    ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2)
+  }
+  for (let i = 0; i < 80; i += 1) {
+    const v = 90 + r() * 150
+    ctx.strokeStyle = `rgba(${v},${v},${v},${0.1 + r() * 0.16})`
+    ctx.lineWidth = 1 + r() * 3
+    ctx.beginPath()
+    const x = r() * w
+    const y = r() * h
+    ctx.moveTo(x, y)
+    ctx.lineTo(x + r() * 80 - 40, y + r() * 40 - 20)
+    ctx.stroke()
+  }
+}
+
 function drawInscription(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   ctx.clearRect(0, 0, w, h)
   ctx.font = '600 62px Georgia, "Times New Roman", serif'
@@ -999,7 +1103,9 @@ function createMaterials(env: THREE.DataTexture): { mats: Mats; textures: THREE.
   const parquetTex = canvasTexture(1024, 1024, drawParquet, [4, 4])
   const medallionTex = canvasTexture(1024, 1024, drawMedallion)
   const checkerTex = canvasTexture(512, 512, drawChecker, [2, 2])
-  const marbleTex = canvasTexture(512, 512, drawMarble, [2, 2])
+  const marbleTex = canvasTexture(1024, 1024, drawMarble, [2, 2])
+  const gildColorTex = canvasTexture(512, 512, drawGildColor, [2, 2])
+  const gildRoughTex = canvasTexture(512, 512, drawGildRough, [2, 2], true)
   const cofferTex = canvasTexture(1024, 512, drawCoffer, [3, 4])
   const coveTex = canvasTexture(512, 512, drawCove)
   const domeTex = canvasTexture(1024, 512, drawDome)
@@ -1008,29 +1114,29 @@ function createMaterials(env: THREE.DataTexture): { mats: Mats; textures: THREE.
   const inscriptionTex = canvasTexture(1024, 160, drawInscription)
   const friezeTex = canvasTexture(1024, 128, drawFrieze)
   const paintedTex = [0, 1, 2].map((variant) => canvasTexture(512, 512, (ctx, w, h) => drawPaintedPanel(ctx, w, h, variant)))
-  const textures = [parquetTex, medallionTex, checkerTex, marbleTex, cofferTex, coveTex, domeTex, mosaicTex, skyTex, inscriptionTex, friezeTex, ...paintedTex].filter((t): t is THREE.Texture => Boolean(t))
+  const textures = [parquetTex, medallionTex, checkerTex, marbleTex, gildColorTex, gildRoughTex, cofferTex, coveTex, domeTex, mosaicTex, skyTex, inscriptionTex, friezeTex, ...paintedTex].filter((t): t is THREE.Texture => Boolean(t))
 
   const standard = (color: string, roughness: number, metalness = 0, envMapIntensity = 0.4): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({ color, roughness, metalness, envMap: env, envMapIntensity })
   const mats: Mats = {
-    limestone: standard('#e5d7bf', 0.86, 0, 0.2),
-    plaster: standard('#f2e8d6', 0.9, 0, 0.15),
-    marbleWhite: new THREE.MeshStandardMaterial({ color: marbleTex ? '#ffffff' : '#efe8dc', map: marbleTex, roughness: 0.38, metalness: 0, envMap: env, envMapIntensity: 0.55 }),
-    marbleRose: standard('#c9a39c', 0.42, 0, 0.45),
-    marbleSage: standard('#a7b7a6', 0.45, 0, 0.4),
-    gold: standard('#c9a14d', 0.28, 0.92, 1.15),
-    goldBright: new THREE.MeshStandardMaterial({ color: '#e6c373', roughness: 0.22, metalness: 0.88, envMap: env, envMapIntensity: 1.25, emissive: '#2b1c07', emissiveIntensity: 0.25 }),
-    goldDark: standard('#a8854a', 0.36, 0.85, 0.95),
-    parquet: new THREE.MeshStandardMaterial({ color: parquetTex ? '#ffffff' : '#b5854f', map: parquetTex, roughness: 0.42, metalness: 0.05, envMap: env, envMapIntensity: 0.5 }),
-    medallion: new THREE.MeshStandardMaterial({ color: medallionTex ? '#ffffff' : '#e9dfcd', map: medallionTex, roughness: 0.38, metalness: 0.04, envMap: env, envMapIntensity: 0.5 }),
-    checker: new THREE.MeshStandardMaterial({ color: checkerTex ? '#ffffff' : '#efe6d6', map: checkerTex, roughness: 0.4, metalness: 0.03, envMap: env, envMapIntensity: 0.45 }),
-    coffer: new THREE.MeshStandardMaterial({ color: cofferTex ? '#ffffff' : '#d9b566', map: cofferTex, roughness: 0.46, metalness: 0.35, envMap: env, envMapIntensity: 0.7, side: THREE.DoubleSide }),
-    cove: new THREE.MeshStandardMaterial({ color: coveTex ? '#ffffff' : '#d9b566', map: coveTex, roughness: 0.46, metalness: 0.35, envMap: env, envMapIntensity: 0.7, side: THREE.DoubleSide }),
-    dome: new THREE.MeshStandardMaterial({ color: domeTex ? '#ffffff' : '#d9b566', map: domeTex, roughness: 0.46, metalness: 0.35, envMap: env, envMapIntensity: 0.75, side: THREE.BackSide }),
-    mosaic: new THREE.MeshStandardMaterial({ color: mosaicTex ? '#ffffff' : '#d8b364', map: mosaicTex, roughness: 0.4, metalness: 0.55, envMap: env, envMapIntensity: 0.9, side: THREE.DoubleSide, emissive: '#3a2a10', emissiveIntensity: 0.22 }),
-    frieze: new THREE.MeshStandardMaterial({ color: friezeTex ? '#ffffff' : '#c9aa6c', map: friezeTex, roughness: 0.44, metalness: 0.5, envMap: env, envMapIntensity: 0.8, side: THREE.DoubleSide }),
-    painted: paintedTex.map((tex, i) => new THREE.MeshStandardMaterial({ color: tex ? '#ffffff' : ['#8b86a8', '#c98d82', '#7f93b8'][i], map: tex, roughness: 0.65, metalness: 0.05, envMap: env, envMapIntensity: 0.25, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.22, side: THREE.DoubleSide })),
-    window: new THREE.MeshBasicMaterial({ color: '#ffffff', map: skyTex, toneMapped: false, fog: false, side: THREE.DoubleSide }),
-    mirror: standard('#cfd8e0', 0.12, 0.9, 1.2),
+    limestone: standard('#d9d1c5', 0.84, 0, 0.25),
+    plaster: standard('#e9e3da', 0.88, 0, 0.2),
+    marbleWhite: new THREE.MeshStandardMaterial({ color: marbleTex ? '#ffffff' : '#efe8dc', map: marbleTex, roughness: 0.3, metalness: 0, envMap: env, envMapIntensity: 0.82 }),
+    marbleRose: new THREE.MeshStandardMaterial({ color: marbleTex ? '#d9b0a8' : '#c9a39c', map: marbleTex, roughness: 0.32, metalness: 0.02, envMap: env, envMapIntensity: 0.72 }),
+    marbleSage: new THREE.MeshStandardMaterial({ color: marbleTex ? '#b4c6b6' : '#a7b7a6', map: marbleTex, roughness: 0.34, metalness: 0.02, envMap: env, envMapIntensity: 0.68 }),
+    gold: new THREE.MeshStandardMaterial({ color: gildColorTex ? '#ffffff' : '#b9924a', map: gildColorTex, roughnessMap: gildRoughTex, roughness: 0.52, metalness: 0.9, envMap: env, envMapIntensity: 1.05 }),
+    goldBright: new THREE.MeshStandardMaterial({ color: gildColorTex ? '#fff1d4' : '#d9b56a', map: gildColorTex, roughnessMap: gildRoughTex, roughness: 0.42, metalness: 0.92, envMap: env, envMapIntensity: 1.2, emissive: '#2a1d0a', emissiveIntensity: 0.16 }),
+    goldDark: new THREE.MeshStandardMaterial({ color: gildColorTex ? '#c7b08a' : '#8a6d3e', map: gildColorTex, roughnessMap: gildRoughTex, roughness: 0.75, metalness: 0.8, envMap: env, envMapIntensity: 0.9 }),
+    parquet: new THREE.MeshStandardMaterial({ color: parquetTex ? '#ffffff' : '#b5854f', map: parquetTex, roughness: 0.27, metalness: 0.06, envMap: env, envMapIntensity: 0.92 }),
+    medallion: new THREE.MeshStandardMaterial({ color: medallionTex ? '#ffffff' : '#e9dfcd', map: medallionTex, roughness: 0.28, metalness: 0.05, envMap: env, envMapIntensity: 0.82 }),
+    checker: new THREE.MeshStandardMaterial({ color: checkerTex ? '#ffffff' : '#efe6d6', map: checkerTex, roughness: 0.3, metalness: 0.04, envMap: env, envMapIntensity: 0.78 }),
+    coffer: new THREE.MeshStandardMaterial({ color: cofferTex ? '#eae4d9' : '#d9b566', map: cofferTex, roughness: 0.42, metalness: 0.42, envMap: env, envMapIntensity: 0.85, side: THREE.DoubleSide }),
+    cove: new THREE.MeshStandardMaterial({ color: coveTex ? '#eae4d9' : '#d9b566', map: coveTex, roughness: 0.42, metalness: 0.42, envMap: env, envMapIntensity: 0.85, side: THREE.DoubleSide }),
+    dome: new THREE.MeshStandardMaterial({ color: domeTex ? '#eae4d9' : '#d9b566', map: domeTex, roughness: 0.42, metalness: 0.42, envMap: env, envMapIntensity: 0.88, side: THREE.BackSide }),
+    mosaic: new THREE.MeshStandardMaterial({ color: mosaicTex ? '#f0e8da' : '#d8b364', map: mosaicTex, roughness: 0.38, metalness: 0.58, envMap: env, envMapIntensity: 0.95, side: THREE.DoubleSide, emissive: '#3a2a10', emissiveIntensity: 0.12 }),
+    frieze: new THREE.MeshStandardMaterial({ color: friezeTex ? '#efe6d4' : '#c9aa6c', map: friezeTex, roughness: 0.38, metalness: 0.62, envMap: env, envMapIntensity: 0.95, side: THREE.DoubleSide }),
+    painted: paintedTex.map((tex, i) => new THREE.MeshStandardMaterial({ color: tex ? '#ffffff' : ['#8b86a8', '#c98d82', '#7f93b8'][i], map: tex, roughness: 0.62, metalness: 0.05, envMap: env, envMapIntensity: 0.3, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.12, side: THREE.DoubleSide })),
+    window: new THREE.MeshBasicMaterial({ color: '#fff8ee', map: skyTex, toneMapped: false, fog: false, side: THREE.DoubleSide }),
+    mirror: new THREE.MeshStandardMaterial({ color: '#c9d4dc', roughness: 0.1, metalness: 0.92, envMap: env, envMapIntensity: 1.25 }),
     inscription: new THREE.MeshBasicMaterial({ color: '#ffffff', map: inscriptionTex, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }),
   }
   return { mats, textures }

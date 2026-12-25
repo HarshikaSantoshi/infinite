@@ -4,7 +4,7 @@ import { clamp, easeInOut } from '../engine/random'
 import { isOnScreen } from '../engine/math'
 import { makeGlow } from '../engine/visuals'
 import type { Interaction } from '../engine/types'
-import { buildMorphArchitecture } from './morph/architecture'
+import { buildMorphArchitecture, type Mats } from './morph/architecture'
 import { buildMorphDecor } from './morph/decor'
 
 export interface MorphSculpture {
@@ -126,25 +126,26 @@ function createGalleryEnvironment(): THREE.DataTexture {
   const width = 64
   const height = 32
   const data = new Uint8Array(width * height * 4)
-  const warm = new THREE.Vector3(-0.5, 0.55, 0.6).normalize()
-  const cool = new THREE.Vector3(0.62, 0.22, 0.35).normalize()
-  const copper = new THREE.Vector3(0.15, -0.35, -0.85).normalize()
+  const sun = new THREE.Vector3(-0.72, 0.28, 0.62).normalize()
+  const sky = new THREE.Vector3(0.25, 0.85, -0.45).normalize()
+  const east = new THREE.Vector3(0.75, 0.2, -0.3).normalize()
+  const floor = new THREE.Vector3(0, -0.75, 0.1).normalize()
   const dir = new THREE.Vector3()
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       const theta = (x / (width - 1)) * Math.PI * 2
       const phi = (y / (height - 1)) * Math.PI
       dir.set(Math.sin(phi) * Math.cos(theta), Math.cos(phi), Math.sin(phi) * Math.sin(theta))
-      let r = 0.16 + 0.12 * Math.max(0, -dir.y)
-      let g = 0.13 + 0.1 * Math.max(0, -dir.y)
-      let b = 0.1 + 0.12 * Math.max(0, dir.y)
-      const w = Math.pow(Math.max(0, dir.dot(warm)), 8) * 1.55
-      const c = Math.pow(Math.max(0, dir.dot(cool)), 8) * 1.05
-      const k = Math.pow(Math.max(0, dir.dot(copper)), 8) * 0.6
-      const ceil = Math.pow(Math.max(0, dir.y), 3) * 0.9
-      r += w + c * 0.18 + k * 0.85 + ceil * 0.95
-      g += w * 0.76 + c * 0.58 + k * 0.46 + ceil * 0.76
-      b += w * 0.5 + c * 0.72 + k * 0.24 + ceil * 0.42
+      let r = 0.07 + 0.1 * Math.max(0, -dir.y)
+      let g = 0.075 + 0.09 * Math.max(0, -dir.y)
+      let b = 0.095 + 0.13 * Math.max(0, -dir.y)
+      const s = Math.pow(Math.max(0, dir.dot(sun)), 6) * 2.3
+      const k = Math.pow(Math.max(0, dir.dot(sky)), 3) * 0.75
+      const e = Math.pow(Math.max(0, dir.dot(east)), 6) * 0.7
+      const f = Math.pow(Math.max(0, dir.dot(floor)), 3) * 0.4
+      r += s * 1.0 + k * 0.5 + e * 0.55 + f * 0.55
+      g += s * 0.72 + k * 0.68 + e * 0.66 + f * 0.42
+      b += s * 0.42 + k * 0.95 + e * 0.85 + f * 0.3
       const index = (y * width + x) * 4
       data[index] = Math.min(255, Math.round(Math.pow(Math.min(1, r), 0.4545) * 255))
       data[index + 1] = Math.min(255, Math.round(Math.pow(Math.min(1, g), 0.4545) * 255))
@@ -390,17 +391,31 @@ export class Morph extends BaseWorld {
     this.maxPitch = 1.05
     this.setDefaultPose({ position: [-0.9, 3.6, 14.1], target: [0.25, 2.55, -4.2] })
     this.envTexture = createGalleryEnvironment()
-    this.pedestalMarble = new THREE.MeshStandardMaterial({ color: '#efe6d6', roughness: 0.34, metalness: 0.05, envMap: this.envTexture, envMapIntensity: 0.65 })
-    this.pedestalRose = new THREE.MeshStandardMaterial({ color: '#c9a39c', roughness: 0.38, metalness: 0.05, envMap: this.envTexture, envMapIntensity: 0.55 })
-    this.pedestalGold = new THREE.MeshStandardMaterial({ color: '#c9a14d', roughness: 0.28, metalness: 0.9, envMap: this.envTexture, envMapIntensity: 1.15 })
-    this.root.add(new THREE.HemisphereLight('#f4e8d8', '#6b5a45', 0.68))
-    const key = new THREE.DirectionalLight('#ffe0b8', 1.55)
-    key.position.set(-6, 8, 8)
-    this.root.add(key)
-    const crossingLight = new THREE.PointLight('#ffd7a0', 18, 18, 2)
+    this.pedestalMarble = new THREE.MeshStandardMaterial({ color: '#f3ede3', roughness: 0.28, metalness: 0.02, envMap: this.envTexture, envMapIntensity: 0.85 })
+    this.pedestalRose = new THREE.MeshStandardMaterial({ color: '#c9a7a1', roughness: 0.3, metalness: 0.03, envMap: this.envTexture, envMapIntensity: 0.75 })
+    this.pedestalGold = new THREE.MeshStandardMaterial({ color: '#b9924a', roughness: 0.36, metalness: 0.9, envMap: this.envTexture, envMapIntensity: 1.05 })
+    this.root.add(new THREE.HemisphereLight('#dfe8f2', '#6a5a48', 0.55))
+    const key = new THREE.DirectionalLight('#ffd0a0', 2.2)
+    key.position.set(-11, 10, 7)
+    key.target.position.set(1.2, 1.0, -3.5)
+    this.root.add(key, key.target)
+    key.castShadow = true
+    key.shadow.mapSize.set(1024, 1024)
+    key.shadow.camera.left = -15
+    key.shadow.camera.right = 15
+    key.shadow.camera.top = 14
+    key.shadow.camera.bottom = -14
+    key.shadow.camera.near = 1
+    key.shadow.camera.far = 45
+    key.shadow.bias = -0.0006
+    key.shadow.normalBias = 0.04
+    key.shadow.intensity = 0.5
+    key.shadow.autoUpdate = false
+    key.shadow.needsUpdate = true
+    const crossingLight = new THREE.PointLight('#ffd0a0', 14, 20, 2)
     crossingLight.position.set(0, 7, -4.4)
     this.root.add(crossingLight)
-    const naveLight = new THREE.PointLight('#ffe3bd', 12, 16, 2)
+    const naveLight = new THREE.PointLight('#ffd8aa', 7.5, 16, 2)
     naveLight.position.set(0, 5.5, 4.7)
     this.root.add(naveLight)
     this.gyroidMaterial = new THREE.ShaderMaterial({ uniforms: { uTime: { value: 0 }, uPointer: { value: new THREE.Vector2() } }, vertexShader: gyroidVertex, fragmentShader: gyroidFragment, side: THREE.DoubleSide })
@@ -412,7 +427,27 @@ export class Morph extends BaseWorld {
     this.decorTextures = decor.textures
     this.decorAnimated = decor.animatedMaterials
     this.root.add(decor.group)
+    this.configureShadows(architecture.group, architecture.mats, decor.group)
     this.buildSculptures()
+  }
+
+  private configureShadows(architecture: THREE.Group, mats: Mats, decor: THREE.Group): void {
+    architecture.traverse((object) => {
+      const mesh = object as THREE.Mesh
+      if (!mesh.isMesh) return
+      const material = mesh.material as THREE.Material
+      if (material.type === 'MeshBasicMaterial' || material.type === 'ShaderMaterial') return
+      mesh.receiveShadow = true
+      mesh.castShadow = material === mats.marbleWhite || material === mats.marbleRose || material === mats.marbleSage || material === mats.gold || material === mats.goldBright || material === mats.goldDark
+    })
+    decor.traverse((object) => {
+      const mesh = object as THREE.Mesh
+      if (!mesh.isMesh) return
+      const material = mesh.material as THREE.Material
+      if (material.type === 'MeshBasicMaterial' || material.type === 'ShaderMaterial') return
+      mesh.receiveShadow = true
+      mesh.castShadow = Boolean((mesh as THREE.InstancedMesh).isInstancedMesh) || material === mats.marbleWhite || material === mats.marbleRose || material === mats.gold || material === mats.goldBright || material === mats.goldDark
+    })
   }
 
   private addPedestal(x: number, yBase: number, z: number, height: number, accent: string, focusId: string, radius = 0.85): void {
@@ -432,6 +467,13 @@ export class Morph extends BaseWorld {
     ring.rotation.x = Math.PI / 2
     ring.position.y = height + 0.02
     group.add(body, base, cap, band, ring)
+    for (const child of group.children) {
+      const mesh = child as THREE.Mesh
+      if (mesh.isMesh && mesh.material) {
+        mesh.castShadow = true
+        mesh.receiveShadow = true
+      }
+    }
     this.root.add(group)
     this.hitTargets.push(group)
   }
@@ -447,8 +489,16 @@ export class Morph extends BaseWorld {
     this.buildSeed()
   }
 
-  private registerFocus(group: THREE.Group, id: string): void {
+  private registerFocus(group: THREE.Group, id: string, cast = true): void {
     group.userData.interaction = { kind: 'focus', id }
+    group.traverse((object) => {
+      const mesh = object as THREE.Mesh
+      if (!mesh.isMesh) return
+      const material = mesh.material as THREE.Material & { transparent?: boolean; opacity?: number }
+      if (material.transparent || material.opacity === 0 || material.type === 'MeshBasicMaterial' || material.type === 'ShaderMaterial') return
+      mesh.receiveShadow = true
+      if (cast) mesh.castShadow = true
+    })
     this.sculptureGroups.push(group)
     this.hitTargets.push(group)
     this.root.add(group)
@@ -461,7 +511,7 @@ export class Morph extends BaseWorld {
     group.scale.setScalar(0.95)
     const mesh = new THREE.Mesh(createGyroidGeometry(), this.gyroidMaterial)
     group.add(mesh)
-    this.registerFocus(group, 'sculpture-gyroid')
+    this.registerFocus(group, 'sculpture-gyroid', false)
   }
 
   private buildKnot(): void {

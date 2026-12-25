@@ -12,10 +12,17 @@ playwright-report/
 test-results/
 coverage/
 
-# Logs and local environment
+# Logs, local environment and secrets
 *.log
 .env
 .env.*
 !.env.example
 .vercel/
 .DS_Store
+secrets/
+*.pem
+*.key
+*.p12
+*.tmp
+*.bak
+.cache/
